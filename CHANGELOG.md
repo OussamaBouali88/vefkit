@@ -18,6 +18,10 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- Package metadata: expanded the npm `keywords` for discoverability (adding
+  `claude-code`, `ai-agents`, `secret-scanning`, `secrets`, `session-archive`,
+  `developer-tools`, `agents` and `zero-dependency`) and pointed `homepage` at
+  the repository instead of the README anchor.
 - **Breaking:** some files are now hard excludes that no config can override:
   `.git` entries (a folder *or* a worktree/submodule gitfile), `.env`/`.env.*`
   (except `.env.example`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*` and

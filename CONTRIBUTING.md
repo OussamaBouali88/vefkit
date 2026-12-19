@@ -9,7 +9,8 @@ and filter by **Priority** and **Size** to find something to work on.
 
 ## Setup
 
-You need Node 20 or newer and git.
+You need Node 20 or newer and git. The repo ships an `.editorconfig`, and line
+endings are LF on every platform, so please don't let git convert them to CRLF.
 
 ```bash
 git clone https://github.com/VefkHQ/vefkit.git

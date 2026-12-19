@@ -6,6 +6,13 @@ All notable changes to vefkit are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Hard excludes that no config can override: `.git` entries (file or folder),
+  `.env`/`.env.*` (except `.env.example`), `*.pem`, `*.key`, `*.p12`, `*.pfx`,
+  `id_rsa*` and `id_ed25519*`. A `!` pattern that re-includes one is a config
+  error, and the verbose output marks these files as `protected`.
+
 ## [0.1.0] - 2026-12-19
 
 First version. One command, `vefkit archive`.

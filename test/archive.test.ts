@@ -95,6 +95,31 @@ test("copies, respects excludes and commits with an <area>: <what> message", () 
   assert.ok(existsSync(path.join(sessions, ".env")));
 });
 
+test("a .git file inside a source folder is never archived", () => {
+  const gitfile = path.join(sessions, ".git");
+  write(gitfile, "gitdir: /tmp/vefkit-worktree/gitdir\n");
+
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.equal(existsSync(path.join(repo, "claude-sessions/.git")), false);
+  assert.ok(!git("ls-files").split("\n").includes("claude-sessions/.git"), ".git file is not tracked");
+  assert.ok(existsSync(gitfile), "the source is read-only");
+
+  lines = [];
+  runArchive(config, { verbose: true }, log);
+  assert.ok(lines.some((l) => l.includes("claude-sessions/.git") && l.includes("protected (.git)")));
+});
+
+test("the skipped list marks hard-excluded files as protected", () => {
+  write(path.join(notes, "certs/deploy.pem"), "not a real key\n");
+  assert.equal(runArchive(config, {}, log).status, "committed");
+  assert.equal(existsSync(path.join(repo, "notes/certs/deploy.pem")), false);
+
+  lines = [];
+  runArchive(config, { verbose: true }, log);
+  assert.ok(lines.some((l) => l.includes("notes/certs/deploy.pem") && l.includes("protected (*.pem)")));
+});
+
 test(
   "normalises archived file modes and never commits executable bits",
   { skip: process.platform === "win32" ? "file modes do not apply on Windows" : false },
@@ -258,6 +283,17 @@ test("formatSkippedSummary groups reasons, most common first, and collapses the 
       entry("larger than 1 KB (2.0 KB)"),
     ]),
     "    excluded: 2 by a, 2 by b, 1 by c, 1 larger than 1 KB, … 1 more reason",
+  );
+});
+
+test("formatSkippedSummary shows protected as its own reason", () => {
+  assert.equal(
+    formatSkippedSummary([
+      { rel: "a.pem", reason: "protected (*.pem)" },
+      { rel: "b.pem", reason: "protected (*.pem)" },
+      { rel: ".env", reason: "protected (.env)" },
+    ]),
+    "    excluded: 2 protected (*.pem), 1 protected (.env)",
   );
 });
 

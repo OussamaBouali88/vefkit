@@ -75,6 +75,13 @@ function walkSource(
       }
       const isDir = entry.isDirectory();
       if (!isDir && !entry.isFile()) continue;
+      // Hard excludes are checked first: they apply after (and override) any
+      // user pattern and can never be negated.
+      const protectedBy = matcher.matchProtected(rel, isDir);
+      if (protectedBy) {
+        skipped.push({ rel: isDir ? `${rel}/` : rel, reason: `protected (${protectedBy})` });
+        continue;
+      }
       const pattern = matcher.match(rel, isDir);
       if (pattern) {
         skipped.push({ rel: isDir ? `${rel}/` : rel, reason: `excluded by ${pattern}` });

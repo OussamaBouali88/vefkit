@@ -11,8 +11,8 @@ import {
   utimesSync,
 } from "node:fs";
 import path from "node:path";
-import type { ArchiveConfig, ArchiveSource } from "../config.js";
-import { createExcludeMatcher, formatSize, type ExcludeMatcher } from "./exclude.js";
+import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
+import { createExcludeMatcher, formatSize, isProtectedRootName, type ExcludeMatcher } from "./exclude.js";
 import { scanBuffer, type SecretFinding } from "./secrets.js";
 
 export interface PlannedFile {
@@ -152,6 +152,12 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
     if (!existsSync(source.from) || !lstatSync(source.from).isDirectory()) {
       plan.missing = true;
       return plan;
+    }
+    // Refuse a git/SSH metadata folder as the root itself, even if a config
+    // reached here without parseArchiveConfig's validation (the hard excludes
+    // only protect entries below the root).
+    if (isProtectedRootName(path.basename(source.from))) {
+      throw new ConfigError(`source root must not be a .git or .ssh folder: ${source.from}`);
     }
 
     const destRoot = path.join(config.repo, source.to);

@@ -131,8 +131,15 @@ The protected patterns are:
 
 - any entry named `.git` — a folder *or* a worktree/submodule gitfile
 - `.env` and `.env.*`, except `.env.example`
-- `*.pem`, `*.key`, `*.p12`, `*.pfx`
+- `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.keystore`
 - `id_rsa*`, `id_ed25519*`
+- `.npmrc`, `.netrc`
+
+A source whose **root folder itself** is `.git` or `.ssh` is a config error:
+vefkit never walks git internals or SSH metadata as an archive source, even
+though those folders are only excluded when they appear *below* a root. On
+Windows, `.git.` and `.git ` (trailing dot or space) are treated as `.git`, both
+for entries and for the source root.
 
 ### What gets copied
 

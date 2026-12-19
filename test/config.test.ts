@@ -84,10 +84,15 @@ test("rejects any exclude pattern that re-includes a protected file", () => {
     "!*.key",
     "!*.p12",
     "!*.pfx",
+    "!*.keystore",
     "!id_rsa*",
     "!id_ed25519*",
+    "!.npmrc",
+    "!.netrc",
+    "!nested/.npmrc", // path-qualified re-include
     "!certs/*.pem", // path-qualified re-include
     "!.git/", // folder-targeted re-include
+    "!.git.", // Windows trailing-dot variant
     "!*", // re-include everything
   ];
   for (const pattern of attempts) {
@@ -99,6 +104,28 @@ test("rejects any exclude pattern that re-includes a protected file", () => {
         err.message.includes("protected files can't be re-included; see README: protected files"),
       pattern,
     );
+  }
+});
+
+test("refuses a source whose root is .git or .ssh", () => {
+  for (const name of [".git", ".ssh", ".GIT", ".SSH", ".git.", ".git ", ".ssh.", ".ssh "]) {
+    assert.throws(
+      () => parse({ sources: [{ from: path.join("/work/proj", name), to: "a" }] }),
+      (err: Error) =>
+        err instanceof ConfigError &&
+        err.message.startsWith(`archive.sources[0].from must not be a .git or .ssh folder`),
+      name,
+    );
+  }
+  // the form called out in the issue: an expanded home path
+  assert.throws(
+    () => parse({ sources: [{ from: "~/proj/.git", to: "a" }] }),
+    /must not be a \.git or \.ssh folder/,
+  );
+  // similarly named, ordinary folders are still allowed as sources
+  for (const name of [".github", ".ssh-keys", "project/.git-notes", "git"]) {
+    const from = path.join("/work/proj", name);
+    assert.equal(parse({ sources: [{ from, to: "a" }] }).sources[0]?.from, from);
   }
 });
 

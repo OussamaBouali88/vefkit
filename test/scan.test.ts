@@ -102,6 +102,22 @@ test("scan still detects secrets in protected names re-included in a folder walk
   assert.ok(!out.includes(FAKE_TOKEN));
 });
 
+test("scan still reads the credential names that archive protects", async () => {
+  const dir = fixture();
+  const files = [".npmrc", ".netrc", path.join("certs", "app.keystore")];
+  for (const rel of files) {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), `token: ${FAKE_TOKEN}\n`);
+  }
+
+  const { code, lines } = await run(dir, ["--verbose"]);
+  assert.equal(code, 1, "the secrets in those names are found");
+  const out = lines.join("\n");
+  for (const rel of files) assert.ok(lines.some((l) => l.includes(rel)), `${rel} is scanned`);
+  assert.match(out, /\[github-token\]/);
+  assert.ok(!out.includes(FAKE_TOKEN));
+});
+
 test("a transcript the folder walk skips is scanned when the file itself is given", async () => {
   const dir = fixture();
   assert.equal((await run(dir)).code, 0);

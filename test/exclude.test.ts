@@ -20,7 +20,7 @@ test("excludes env files but keeps .env.example", () => {
 });
 
 test("excludes keys and credential files at any depth", () => {
-  for (const p of ["server.pem", "deep/down/private.key", "certs/dev.p12", ".ssh/id_rsa", "id_ed25519.pub", ".npmrc"]) {
+  for (const p of ["server.pem", "deep/down/private.key", "certs/dev.p12", ".ssh/id_rsa", "id_ed25519.pub"]) {
     assert.ok(excluded(p), p);
   }
 });
@@ -50,8 +50,11 @@ test("HARD_EXCLUDES protects every listed name as a file", () => {
     "deep/down/private.key",
     "certs/dev.p12",
     "certs/dev.pfx",
+    "certs/app.keystore",
     "id_rsa",
     "id_ed25519",
+    ".npmrc",
+    ".netrc",
   ];
   assert.equal(files.length, HARD_EXCLUDES.filter((p) => !p.startsWith("!")).length);
   for (const p of files) assert.ok(protectedEntry(p), `${p} must be protected`);
@@ -59,22 +62,44 @@ test("HARD_EXCLUDES protects every listed name as a file", () => {
 });
 
 test("HARD_EXCLUDES protects matching folders too", () => {
-  for (const p of [".git", "checkout/.git", ".env", "certs/cert.pem", "keys/id_rsa"]) {
+  for (const p of [
+    ".git",
+    "checkout/.git",
+    ".env",
+    "certs/cert.pem",
+    "keys/id_rsa",
+    "certs/app.keystore",
+    ".npmrc",
+    ".netrc",
+  ]) {
     assert.ok(protectedEntry(p, true), `${p}/ must be protected`);
   }
   assert.equal(protectedEntry(".env.example", true), false);
 });
 
 test("hard excludes win over user re-include patterns", () => {
-  const custom = createExcludeMatcher(["!*.pem", "!.git", "!.env.local", "!id_rsa*"]);
+  const custom = createExcludeMatcher([
+    "!*.pem",
+    "!.git",
+    "!.env.local",
+    "!id_rsa*",
+    "!.npmrc",
+    "!.netrc",
+    "!*.keystore",
+  ]);
   // the user pattern re-includes these in the ordinary matcher...
   assert.equal(custom.match("certs/deploy.pem", false), null);
   assert.equal(custom.match(".git", false), null);
+  assert.equal(custom.match(".npmrc", false), null);
+  assert.equal(custom.match("certs/app.keystore", false), null);
   // ...but the protected matcher still catches them
   assert.equal(custom.matchProtected("certs/deploy.pem", false), "*.pem");
   assert.equal(custom.matchProtected(".git", false), ".git");
   assert.equal(custom.matchProtected("app/.env.local", false), ".env.*");
   assert.equal(custom.matchProtected("id_rsa", false), "id_rsa*");
+  assert.equal(custom.matchProtected(".npmrc", false), ".npmrc");
+  assert.equal(custom.matchProtected("app/.netrc", false), ".netrc");
+  assert.equal(custom.matchProtected("certs/app.keystore", false), "*.keystore");
 });
 
 test("protected matching is case-insensitive: .ENV and .GIT stay excluded", () => {
@@ -86,6 +111,31 @@ test("protected matching is case-insensitive: .ENV and .GIT stay excluded", () =
   assert.ok(protectedEntry(".GIT"), "a .GIT gitfile is protected like .git");
   assert.ok(protectedEntry(".GIT", true), "a .GIT folder is protected like .git");
   assert.ok(protectedEntry("checkout/.GIT"), "a nested .GIT is protected too");
+});
+
+test("Windows trailing dot/space variants are protected like .git", () => {
+  // Windows ignores trailing dots and spaces in names: `.git.` and `.git ` are
+  // the same folder as `.git`, at the root or at any depth.
+  for (const p of [".git.", ".git ", "checkout/.git.", "checkout/.git ", "CERT/.GIT."]) {
+    assert.ok(protectedEntry(p), `${p} is protected as a file`);
+    assert.ok(protectedEntry(p, true), `${p} is protected as a folder`);
+  }
+  // the ordinary matcher agrees, so verbose output stays consistent
+  assert.ok(excluded(".git.", true), "a .git. folder matches the default .git/ pattern");
+  assert.ok(excluded(".git ", true));
+  // the same normalisation covers the newly protected names
+  assert.ok(protectedEntry(".npmrc. "), "a .npmrc with a trailing dot is protected");
+  assert.ok(protectedEntry("app/.netrc "), "a .netrc with a trailing space is protected");
+  assert.ok(protectedEntry("keys/store.keystore. "), "a keystore with trailing dot/space is protected");
+});
+
+test("the moved credential patterns are hard excludes, not ordinary ones", () => {
+  // Archive-only protection: scan's folder walk (no hard excludes) still sees
+  // these names, while archive's protected matcher always catches them.
+  for (const p of [".npmrc", "app/.netrc", "certs/app.keystore"]) {
+    assert.equal(excluded(p), false, `${p} is not in DEFAULT_EXCLUDES`);
+    assert.ok(protectedEntry(p), `${p} is in HARD_EXCLUDES`);
+  }
 });
 
 test("reports which pattern excluded an entry", () => {

@@ -33,6 +33,12 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Security
 
+- **Breaking:** `.npmrc`, `.netrc` and `*.keystore` are now hard excludes, so a
+  `!` pattern in `archive.exclude` can no longer re-include them. A source whose
+  root folder is `.git` or `.ssh` is a config error, and on Windows the names
+  `.git.` and `.git ` (trailing dot/space) are treated as `.git`. Hard excludes
+  still apply to `vefkit archive` only; `vefkit scan` keeps looking at these
+  names.
 - **Breaking for JavaScript configs:** `vefkit.config.mjs` and
   `vefkit.config.js` are no longer picked up from the current folder, because
   loading them runs their code. Pass the file with `--config <path>` to use

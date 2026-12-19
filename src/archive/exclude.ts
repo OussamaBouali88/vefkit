@@ -37,11 +37,8 @@ export const DEFAULT_EXCLUDES: readonly string[] = [
   "*.key",
   "*.p12",
   "*.pfx",
-  "*.keystore",
   "id_rsa*",
   "id_ed25519*",
-  ".npmrc",
-  ".netrc",
   // video, audio and heavy project files
   "*.mp4",
   "*.mov",
@@ -71,6 +68,8 @@ export const DEFAULT_EXCLUDES: readonly string[] = [
  * matched here is always protected, so even a later `!` in the config loses.
  * `.git` has no trailing `/` on purpose: a worktree or submodule stores it as
  * a *file* containing `gitdir: ...`, which must not be copied either.
+ * `.npmrc`, `.netrc` and `*.keystore` live here rather than in DEFAULT_EXCLUDES
+ * so a `!` in `archive.exclude` can never pull them into the archive.
  */
 export const HARD_EXCLUDES: readonly string[] = [
   ".git",
@@ -81,9 +80,33 @@ export const HARD_EXCLUDES: readonly string[] = [
   "*.key",
   "*.p12",
   "*.pfx",
+  "*.keystore",
   "id_rsa*",
   "id_ed25519*",
+  ".npmrc",
+  ".netrc",
 ];
+
+/**
+ * Windows ignores trailing dots and spaces in file names, so `.git.` and
+ * `.git ` are the same folder as `.git`. Strip them before matching (on every
+ * platform, so the rule is uniform and testable) to close that loophole.
+ */
+function normalizeFsName(name: string): string {
+  return name.replace(/[. ]+$/g, "");
+}
+
+/** Folder names that must never be used as an archive source root. */
+const PROTECTED_ROOT_NAMES = new Set([".git", ".ssh"]);
+
+/**
+ * @param name basename of a source root
+ * @returns true when the root is a git or SSH metadata folder (Windows
+ * trailing-dot/space variants included), which archive must refuse to walk
+ */
+export function isProtectedRootName(name: string): boolean {
+  return PROTECTED_ROOT_NAMES.has(normalizeFsName(name).toLowerCase());
+}
 
 interface CompiledPattern {
   source: string;
@@ -130,6 +153,7 @@ function compile(pattern: string): CompiledPattern | null {
   if (p.startsWith("./")) p = p.slice(2);
   const anchored = p.startsWith("/");
   if (anchored) p = p.slice(1);
+  p = normalizeFsName(p);
   if (!p) return null;
   const nameOnly = !anchored && !p.includes("/");
   return { source: pattern, negate, dirOnly, nameOnly, regex: globToRegex(p) };
@@ -154,8 +178,11 @@ function compileAll(patterns: readonly string[]): CompiledPattern[] {
 
 function matches(p: CompiledPattern, relPath: string, isDirectory: boolean): boolean {
   if (p.dirOnly && !isDirectory) return false;
-  const name = relPath.slice(relPath.lastIndexOf("/") + 1);
-  return p.regex.test(p.nameOnly ? name : relPath);
+  // Normalise each segment so Windows-style trailing dots/spaces cannot hide a
+  // protected name (e.g. `.git.` or `.git ` at any depth).
+  const normalized = relPath.split("/").map(normalizeFsName).join("/");
+  const name = normalized.slice(normalized.lastIndexOf("/") + 1);
+  return p.regex.test(p.nameOnly ? name : normalized);
 }
 
 /** Last match wins, so a `!` pattern cancels an earlier exclusion. */

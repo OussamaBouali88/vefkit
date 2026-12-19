@@ -138,6 +138,34 @@ test("archive never plans a protected file, even if a ! re-include reaches the m
   assert.ok(rels.includes("notes/ideas.md"), "ordinary files are still planned");
 });
 
+test(".npmrc, .netrc and keystores are protected even with a ! re-include", () => {
+  write(path.join(notes, ".npmrc"), "//registry: token\n");
+  write(path.join(notes, "app/.netrc"), "machine example\n");
+  write(path.join(notes, "certs/app.keystore"), "store\n");
+  const forced = { ...config, exclude: ["!.npmrc", "!.netrc", "!*.keystore"] };
+  const rels = planArchive(forced)
+    .flatMap((p) => [...p.add, ...p.modify])
+    .map((f) => f.rel);
+
+  assert.ok(!rels.some((r) => r.endsWith(".npmrc")), "no .npmrc is planned");
+  assert.ok(!rels.some((r) => r.endsWith(".netrc")), "no .netrc is planned");
+  assert.ok(!rels.some((r) => r.endsWith(".keystore")), "no keystore is planned");
+  assert.ok(rels.includes("notes/ideas.md"), "ordinary files are still planned");
+});
+
+test("archive refuses a source whose root is .git or .ssh", () => {
+  for (const name of [".git", ".ssh", ".git."]) {
+    const from = path.join(root, "checkout", name);
+    write(path.join(from, "config"), "sensitive\n");
+    const bad = { ...config, sources: [{ from, to: "metadata", area: "meta" }] };
+    assert.throws(
+      () => planArchive(bad),
+      (err: Error) => err instanceof ConfigError && /must not be a \.git or \.ssh folder/.test(err.message),
+      name,
+    );
+  }
+});
+
 test(
   "normalises archived file modes and never commits executable bits",
   { skip: process.platform === "win32" ? "file modes do not apply on Windows" : false },

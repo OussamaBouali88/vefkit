@@ -138,6 +138,8 @@ This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
 matter, also turn on your git host's push protection.
 
+To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
+
 ## Commands and options
 
 ```text

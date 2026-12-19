@@ -53,6 +53,8 @@ node /path/to/vefkit/dist/cli.js archive --dry-run --verbose
 - **Every behaviour change comes with a test** and, if users can see it, a line
   in `CHANGELOG.md` under "Unreleased" and an update to the README.
 - TypeScript is `strict`. No `any`, no `// @ts-ignore`.
+- **Pin every GitHub Action to a full commit SHA**, with the version in a trailing
+  comment, for example `uses: actions/checkout@<40-character SHA> # v4.4.0`.
 
 ## Commit style
 

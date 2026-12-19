@@ -91,6 +91,14 @@ to anchor at the source root, and `!pattern` to re-include (the last match wins,
 so `"!*.jsonl"` brings raw transcripts back). Run with `--verbose` to see every
 skipped file and the pattern that skipped it.
 
+### What gets copied
+
+Copied files are written to the archive as `0644`, so executable bits from a
+source script are never committed (`git ls-files --stage` shows `100644`). A
+source file that is not readable by group or others is written as `0600`
+instead. Directories created by vefkit keep your umask. On Windows, where file
+mode bits do not apply, mode handling is skipped.
+
 ## The secret scan
 
 Every new or changed file is scanned **before it is copied**. If anything is

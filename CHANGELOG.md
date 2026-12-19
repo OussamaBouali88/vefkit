@@ -20,6 +20,8 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Fixed
 
+- Archive copies normalise file modes: `0644` by default and `0600` for private
+  source files, so executable bits are never recorded in git.
 - Secret scan: UTF-16 files with a BOM are decoded instead of being skipped as
   binary, a UTF-8 BOM is stripped, and lone `\r` line endings give the same
   findings and line numbers as `\n`.

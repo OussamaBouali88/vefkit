@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   lstatSync,
@@ -236,6 +237,12 @@ export function applyPlan(config: ArchiveConfig, plans: readonly SourcePlan[]): 
       mkdirSync(path.dirname(file.dest), { recursive: true });
       copyFileSync(file.src, file.dest);
       const srcStat = lstatSync(file.src);
+      if (process.platform !== "win32") {
+        // The archive stores notes and logs, not programs: never carry over
+        // executable bits. Private sources (no read bit for group or others)
+        // stay 0600; everything else becomes 0644.
+        chmodSync(file.dest, (srcStat.mode & 0o044) === 0 ? 0o600 : 0o644);
+      }
       utimesSync(file.dest, srcStat.atime, srcStat.mtime);
     }
   }

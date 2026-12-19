@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
@@ -84,6 +94,32 @@ test("copies, respects excludes and commits with an <area>: <what> message", () 
   // sources are never modified
   assert.ok(existsSync(path.join(sessions, ".env")));
 });
+
+test(
+  "normalises archived file modes and never commits executable bits",
+  { skip: process.platform === "win32" ? "file modes do not apply on Windows" : false },
+  () => {
+    const executable = path.join(sessions, "2026-12-01-logo.md");
+    const worldWritable = path.join(sessions, "nested/deep/plan.md");
+    const privateNote = path.join(notes, "ideas.md");
+    chmodSync(executable, 0o755);
+    chmodSync(worldWritable, 0o777);
+    chmodSync(privateNote, 0o600);
+
+    assert.equal(runArchive(config, {}, log).status, "committed");
+
+    const mode = (file: string) => statSync(file).mode & 0o777;
+    assert.equal(mode(path.join(repo, "claude-sessions/2026-12-01-logo.md")), 0o644);
+    assert.equal(mode(path.join(repo, "claude-sessions/nested/deep/plan.md")), 0o644);
+    assert.equal(mode(path.join(repo, "notes/ideas.md")), 0o600);
+
+    const staged = git("ls-files", "--stage").split("\n");
+    assert.ok(staged.every((entry) => entry.startsWith("100644 ")), staged.join("\n"));
+    assert.equal(mode(executable), 0o755, "sources are read-only");
+    assert.equal(mode(worldWritable), 0o777, "sources are read-only");
+    assert.equal(mode(privateNote), 0o600, "sources are read-only");
+  },
+);
 
 test("a second run has nothing to commit; edits and deletions are mirrored", () => {
   runArchive(config, {}, log);

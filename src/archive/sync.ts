@@ -13,7 +13,7 @@ import {
 import path from "node:path";
 import type { ArchiveConfig, ArchiveSource } from "../config.js";
 import { createExcludeMatcher, formatSize, type ExcludeMatcher } from "./exclude.js";
-import { scanBuffer, type SecretFinding } from "./secrets.js";
+import { scanFile, type SecretFinding } from "./secrets.js";
 
 export interface PlannedFile {
   /** path relative to the archive repo, `/`-separated */
@@ -68,10 +68,12 @@ export function walkSource(
   onUnreadableDir?: (rel: string, err: NodeJS.ErrnoException) => void,
   /**
    * Enforce the hard excludes that config cannot override (see HARD_EXCLUDES).
-   * Archive passes true; scan leaves this off so `!` re-includes still let it
-   * look at names like `.env` or `*.pem` during a folder walk.
+   * On by default: any caller that walks a folder has to opt out deliberately,
+   * so a new command cannot accidentally archive or copy a protected file.
+   * Only `scan` opts out, letting `!` re-includes bring names like `.env` or
+   * `*.pem` back into a folder walk.
    */
-  enforceProtected = false,
+  enforceProtected = true,
 ): void {
   const visit = (dir: string, relDir: string) => {
     let entries;
@@ -91,9 +93,9 @@ export function walkSource(
       }
       const isDir = entry.isDirectory();
       if (!isDir && !entry.isFile()) continue;
-      // Hard excludes apply only to archive: they are checked first, override
-      // any user pattern and can never be negated. The secret scan deliberately
-      // leaves them off so it can still look at `.env`, `*.pem`, `id_rsa*`, etc.
+      // Hard excludes are on by default: they are checked first, override any
+      // user pattern and can never be negated. Only callers that opt out (the
+      // secret scan) skip them to look at `.env`, `*.pem`, `id_rsa*`, etc.
       if (enforceProtected) {
         const protectedBy = matcher.matchProtected(rel, isDir);
         if (protectedBy) {
@@ -187,7 +189,8 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
       },
       plan.skipped,
       undefined, // archive never tolerates an unreadable source folder: throw instead
-      true, // archive must never copy a protected file, whatever the config says
+      // enforceProtected is left at its safe default: archive must never copy a
+      // protected file, whatever the config says.
     );
 
     if (config.mirror) {
@@ -204,6 +207,8 @@ export interface ScanResult {
   secrets: FileFindings[];
   /** repo-relative paths that skipped the scan because of `allowSecrets` */
   allowed: string[];
+  /** repo-relative paths that could not be read by the scanner, with the reason */
+  unscanned: { rel: string; reason: string }[];
 }
 
 /** Matches repo-relative paths against `archive.allowSecrets`. */
@@ -220,16 +225,18 @@ export function createAllowMatcher(config: ArchiveConfig): (repoRel: string) => 
 export function scanPlan(
   plans: readonly SourcePlan[],
   isAllowed: (repoRel: string) => boolean = () => false,
+  maxBytes: number,
 ): ScanResult {
-  const result: ScanResult = { secrets: [], allowed: [] };
+  const result: ScanResult = { secrets: [], allowed: [], unscanned: [] };
   for (const plan of plans) {
     for (const file of [...plan.add, ...plan.modify]) {
       if (isAllowed(file.rel)) {
         result.allowed.push(file.rel);
         continue;
       }
-      const findings = scanBuffer(readFileSync(file.src));
-      if (findings.length) result.secrets.push({ rel: file.rel, file: file.src, findings });
+      const scan = scanFile(readFileSync(file.src), maxBytes);
+      if (scan.unscanned) result.unscanned.push({ rel: file.rel, reason: scan.unscanned });
+      if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src, findings: scan.findings });
     }
   }
   return result;

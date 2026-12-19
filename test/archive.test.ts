@@ -11,11 +11,13 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
+import { createExcludeMatcher } from "../src/archive/exclude.js";
 import { buildCommitMessage, formatSkippedSummary, runArchive } from "../src/archive/run.js";
-import { planArchive } from "../src/archive/sync.js";
+import { planArchive, walkSource, type SkippedEntry } from "../src/archive/sync.js";
 import { archiveCommand } from "../src/commands/archive.js";
 import { isStarterSources, STARTER_CONFIG } from "../src/commands/init.js";
 import { ConfigError, parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
@@ -138,6 +140,28 @@ test("archive never plans a protected file, even if a ! re-include reaches the m
   assert.ok(rels.includes("notes/ideas.md"), "ordinary files are still planned");
 });
 
+test("walkSource protects files by default, without the flag", () => {
+  const folder = path.join(root, "walk-default");
+  write(path.join(folder, "notes.md"), "notes\n");
+  write(path.join(folder, ".env"), "SECRET=1\n");
+  write(path.join(folder, "certs/deploy.pem"), "not a real key\n");
+  write(path.join(folder, "keys/id_rsa"), "not a real key\n");
+
+  // No defaults and no user patterns: the only thing that can keep a protected
+  // name out is walkSource's own protection, with no flag passed by the caller.
+  const matcher = createExcludeMatcher([], []);
+  const kept: string[] = [];
+  const skipped: SkippedEntry[] = [];
+  walkSource(folder, matcher, 1024 * 1024, (rel) => kept.push(rel), skipped);
+
+  assert.deepEqual(kept, ["notes.md"]);
+  assert.deepEqual(
+    skipped.map((entry) => entry.rel).sort(),
+    [".env", "certs/deploy.pem", "keys/id_rsa"],
+  );
+  assert.ok(skipped.every((entry) => entry.reason.startsWith("protected (")), "skipped as protected");
+});
+
 test(
   "normalises archived file modes and never commits executable bits",
   { skip: process.platform === "win32" ? "file modes do not apply on Windows" : false },
@@ -226,6 +250,40 @@ test("allowSecrets archives a matching file without scanning it, and says so", (
   assert.ok(lines.some((l) => l.includes("Secret scan skipped for 1 file (archive.allowSecrets)")));
   // patterns are relative to each source root, so the same name elsewhere is still scanned
   assert.deepEqual(result.secrets, []);
+});
+
+test("a gzip file is scanned inside, so a token in a compressed note blocks the run", () => {
+  write(path.join(notes, "notes.md.gz"), gzipSync(`token: ${FAKE_TOKEN}\n`));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.secrets[0]?.rel, "notes/notes.md.gz");
+  assert.equal(existsSync(path.join(repo, "notes")), false);
+  assert.ok(!lines.join("\n").includes(FAKE_TOKEN), "the secret is never printed");
+});
+
+test("a gzip file too large once unpacked is archived but reported as not scanned", () => {
+  config.maxFileSize = 4096;
+  write(path.join(notes, "big.md.gz"), gzipSync(Buffer.alloc(64 * 1024, "a")));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.deepEqual(result.unscanned.map((u) => u.rel), ["notes/big.md.gz"]);
+  assert.ok(lines.some((l) => l.includes("1 file archived without a secret scan")));
+});
+
+test("binary files are archived with a notice that they were not scanned; text-only runs show nothing", () => {
+  write(path.join(notes, "photo.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1]));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "committed");
+  assert.deepEqual(result.unscanned.map((u) => [u.rel, u.reason]), [["notes/photo.png", "binary"]]);
+  assert.ok(lines.some((l) => l.includes("1 file archived without a secret scan")));
+  assert.ok(existsSync(path.join(repo, "notes/photo.png")));
+
+  lines = [];
+  rmSync(path.join(notes, "photo.png"));
+  const plain = runArchive(config, {}, log);
+  assert.equal(plain.status, "committed");
+  assert.deepEqual(plain.unscanned, []);
+  assert.ok(!lines.some((l) => l.includes("archived without a secret scan")));
 });
 
 test("a secret that reached a target folder by hand is caught and unstaged", () => {

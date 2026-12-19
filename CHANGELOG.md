@@ -19,6 +19,9 @@ All notable changes to vefkit are listed here. The format follows
   the config file, the archive repo and every source folder, one line per
   check with a hint for each problem. Exit code `1` when a check fails. It
   changes nothing and accepts `--config` (#30).
+- `vefkit` now suggests the closest command on a typo: `vefkit archvie` prints
+  `Did you mean "archive"?` before the help, when the edit distance is at most
+  2 or at most a third of the typed length (#101).
 
 - A JSON Schema for `vefkit.config.json` (`schema/vefkit.config.schema.json`,
   shipped in the package). `vefkit init` writes a `$schema` line that points to

@@ -6,12 +6,15 @@ All notable changes to vefkit are listed here. The format follows
 
 ## [Unreleased]
 
-### Added
+### Changed
 
-- Hard excludes that no config can override: `.git` entries (file or folder),
-  `.env`/`.env.*` (except `.env.example`), `*.pem`, `*.key`, `*.p12`, `*.pfx`,
-  `id_rsa*` and `id_ed25519*`. A `!` pattern that re-includes one is a config
-  error, and the verbose output marks these files as `protected`.
+- **Breaking:** some files are now hard excludes that no config can override:
+  `.git` entries (a folder *or* a worktree/submodule gitfile), `.env`/`.env.*`
+  (except `.env.example`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*` and
+  `id_ed25519*`. This is a breaking change for configs that used to re-include
+  a protected file with a `!` pattern (for example `!*.pem`): those configs now
+  fail with a config error instead of archiving the file. Protected files are
+  marked `protected` in verbose output.
 
 ## [0.1.0] - 2026-12-19
 

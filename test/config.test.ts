@@ -95,7 +95,8 @@ test("rejects any exclude pattern that re-includes a protected file", () => {
       () => parse({ sources: [{ from: "/a", to: "a" }], exclude: [pattern] }),
       (err: Error) =>
         err instanceof ConfigError &&
-        err.message === `archive.exclude: "${pattern}" cannot re-include a protected file`,
+        err.message.startsWith(`archive.exclude: "${pattern}" cannot re-include a protected file`) &&
+        err.message.includes("protected files can't be re-included; see README: protected files"),
       pattern,
     );
   }

@@ -77,6 +77,17 @@ test("hard excludes win over user re-include patterns", () => {
   assert.equal(custom.matchProtected("id_rsa", false), "id_rsa*");
 });
 
+test("protected matching is case-insensitive: .ENV and .GIT stay excluded", () => {
+  // both the ordinary and the hard-exclude matchers use case-insensitive globs
+  assert.ok(excluded(".ENV"), ".ENV is excluded like .env");
+  assert.ok(excluded("app/.ENV.local"), "app/.ENV.local is excluded like .env.local");
+  assert.ok(protectedEntry(".ENV"), ".ENV is protected like .env");
+  assert.ok(protectedEntry("app/.ENV.local"), "app/.ENV.local is protected like .env.local");
+  assert.ok(protectedEntry(".GIT"), "a .GIT gitfile is protected like .git");
+  assert.ok(protectedEntry(".GIT", true), "a .GIT folder is protected like .git");
+  assert.ok(protectedEntry("checkout/.GIT"), "a nested .GIT is protected too");
+});
+
 test("reports which pattern excluded an entry", () => {
   assert.equal(m.match("a/b/chat.jsonl", false), "*.jsonl");
   assert.equal(m.match("node_modules", true), "node_modules/");

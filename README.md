@@ -91,15 +91,22 @@ to anchor at the source root, and `!pattern` to re-include (the last match wins,
 so `"!*.jsonl"` brings raw transcripts back). Run with `--verbose` to see every
 skipped file and the pattern that skipped it.
 
+### Protected files
+
 Some names are **protected** and can never be archived, whatever `exclude`
-says: any entry named `.git` (a folder *or* a worktree/submodule gitfile),
-`.env`, `.env.*` (except `.env.example`), `*.pem`, `*.key`, `*.p12`, `*.pfx`,
-`id_rsa*` and `id_ed25519*`. These are applied after your patterns and cannot
-be negated — a `!` pattern that tries to re-include one is a config error, e.g.
-`archive.exclude: "!*.pem" cannot re-include a protected file`. There is no
-switch to override this; open an issue if you have a real use case. Protected
-files are listed as `protected` in the verbose output so you can tell them
-apart from ordinary excludes.
+says. They are applied after your patterns and cannot be negated — a `!` pattern
+that tries to re-include one is a config error, e.g.
+`archive.exclude: "!*.pem" cannot re-include a protected file (protected files can't be re-included; see README: protected files)`.
+There is no switch to override this; open an issue if you have a real use case.
+Protected files are listed as `protected` in the verbose output so you can tell
+them apart from ordinary excludes.
+
+The protected patterns are:
+
+- any entry named `.git` — a folder *or* a worktree/submodule gitfile
+- `.env` and `.env.*`, except `.env.example`
+- `*.pem`, `*.key`, `*.p12`, `*.pfx`
+- `id_rsa*`, `id_ed25519*`
 
 ### What gets copied
 

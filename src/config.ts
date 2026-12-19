@@ -128,7 +128,9 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
   const exclude = stringArray(raw.exclude, "archive.exclude");
   const reinclude = findProtectedReinclude(exclude);
   if (reinclude !== null) {
-    throw new ConfigError(`archive.exclude: "${reinclude}" cannot re-include a protected file`);
+    throw new ConfigError(
+      `archive.exclude: "${reinclude}" cannot re-include a protected file (protected files can't be re-included; see README: protected files)`,
+    );
   }
 
   return {

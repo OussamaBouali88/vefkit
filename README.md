@@ -21,18 +21,22 @@ up. The catch is that session logs are exactly where API keys get pasted.
 npm install -g @vefkhq/vefkit
 
 mkdir my-archive && cd my-archive && git init
-vefkit init                 # writes vefkit.config.json
-# edit "sources" in vefkit.config.json to point at your folders
-vefkit archive --dry-run    # see what would happen
-vefkit archive              # copy, scan, commit
+vefkit init ~/Documents/claude-exports   # writes vefkit.config.json with that folder as a source
+vefkit archive --dry-run                 # see what would happen
+vefkit archive                           # copy, scan, commit
 ```
 
 ```text
-✓ /Users/you/Documents/claude-exports → claude-sessions/  +12 ~0 -0, 0 unchanged, 3 excluded
-    + claude-sessions/2026-12-01-logo-brief.md
+✓ /Users/you/Documents/claude-exports → claude-exports/  +12 ~0 -0, 0 unchanged, 3 excluded
+    + claude-exports/2026-12-01-logo-brief.md
     …
-✓ commit 3f9a2c1  claude: sync 12 files (+12 ~0 -0)
+✓ commit 3f9a2c1  claude-exports: sync 12 files (+12 ~0 -0)
 ```
+
+`vefkit init` takes any number of folders. Without one it writes a starter file
+with two placeholder sources for you to edit.
+
+Just want to check a folder for secrets? `npx @vefkhq/vefkit scan .` needs no setup.
 
 Add `--push` to push after the commit. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
 
@@ -67,8 +71,11 @@ archive repo itself). Use `--config <path>` to point elsewhere.
 | `maxFileSize` | `10MB` | Larger files are skipped. |
 | `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). |
 
-`vefkit.config.mjs` / `.js` with a default export also work. Each command reads
-its own top-level key, so future commands will not collide with `archive`.
+A JavaScript config (`vefkit.config.mjs` or `.js` with a default export) works
+too, but only when you name it: `vefkit archive --config vefkit.config.mjs`.
+vefkit never loads one just because it is in the folder, since loading it runs
+its code. Each command reads its own top-level key, so future commands will not
+collide with `archive`.
 
 ### What is never copied
 
@@ -100,6 +107,10 @@ that tries to re-include one is a config error, e.g.
 There is no switch to override this; open an issue if you have a real use case.
 Protected files are listed as `protected` in the verbose output so you can tell
 them apart from ordinary excludes.
+
+These protections apply to `vefkit archive` only. `vefkit scan` still looks at
+these names (for example, `--exclude '!*.pem'` scans `*.pem` files in a folder)
+so a folder holding a private key cannot report clean.
 
 The protected patterns are:
 
@@ -155,6 +166,31 @@ This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
 matter, also turn on your git host's push protection.
 
+### Scan any folder
+
+The same rules run on their own, with no config file and no git repo:
+
+```bash
+npx @vefkhq/vefkit scan .          # the current folder
+vefkit scan notes/ deploy.md       # folders and single files
+vefkit scan . --exclude "vendor/"  # can be repeated
+```
+
+```text
+✗ Secret scan: 1 finding in 1 file. 2 files scanned, 1 skipped.
+  notes/deploy.md
+    line 2: GitHub token [github-token]  ghp_******** (40 chars)
+    excluded: 1 by .env
+```
+
+Nothing is written. Folders are walked with the built-in excludes listed under
+"What is never copied", so `.env` files, key files and raw `.jsonl` transcripts
+are skipped, and the summary says how many and why. Those names are protected
+in `archive`; `scan` only reads, so to check one of them give the file itself:
+`vefkit scan .env`. Symlinks are never followed. Binary files and files that
+cannot be read are counted as skipped, not as scanned. The exit code is `1`
+when something is found, so it works in scripts.
+
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 
 ## Commands and options
@@ -167,7 +203,12 @@ vefkit archive [options]
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
 
-vefkit init              create a starter vefkit.config.json
+vefkit init [folder...]  create vefkit.config.json; each folder becomes a source
+                         (archived into a folder named after it)
+
+vefkit scan [path...] [options]
+  -e, --exclude <pattern>  skip matching files or folders; can be repeated
+  -v, --verbose            list every skipped file
 ```
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config

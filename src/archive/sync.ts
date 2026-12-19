@@ -57,15 +57,31 @@ function sameContent(a: string, b: string): boolean {
   return readFileSync(a).equals(readFileSync(b));
 }
 
-function walkSource(
+/** Walks a folder in name order, reporting kept files to `onFile` and everything left out to `skipped`. */
+export function walkSource(
   root: string,
   matcher: ExcludeMatcher,
   maxFileSize: number,
   onFile: (rel: string, abs: string, size: number, mtimeMs: number) => void,
   skipped: SkippedEntry[],
+  /** when given, a folder that cannot be listed is reported here and the walk goes on; otherwise it throws */
+  onUnreadableDir?: (rel: string, err: NodeJS.ErrnoException) => void,
+  /**
+   * Enforce the hard excludes that config cannot override (see HARD_EXCLUDES).
+   * Archive passes true; scan leaves this off so `!` re-includes still let it
+   * look at names like `.env` or `*.pem` during a folder walk.
+   */
+  enforceProtected = false,
 ): void {
   const visit = (dir: string, relDir: string) => {
-    const entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    } catch (err) {
+      if (!onUnreadableDir) throw err;
+      onUnreadableDir(relDir, err as NodeJS.ErrnoException);
+      return;
+    }
     for (const entry of entries) {
       const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
       const abs = path.join(dir, entry.name);
@@ -75,12 +91,15 @@ function walkSource(
       }
       const isDir = entry.isDirectory();
       if (!isDir && !entry.isFile()) continue;
-      // Hard excludes are checked first: they apply after (and override) any
-      // user pattern and can never be negated.
-      const protectedBy = matcher.matchProtected(rel, isDir);
-      if (protectedBy) {
-        skipped.push({ rel: isDir ? `${rel}/` : rel, reason: `protected (${protectedBy})` });
-        continue;
+      // Hard excludes apply only to archive: they are checked first, override
+      // any user pattern and can never be negated. The secret scan deliberately
+      // leaves them off so it can still look at `.env`, `*.pem`, `id_rsa*`, etc.
+      if (enforceProtected) {
+        const protectedBy = matcher.matchProtected(rel, isDir);
+        if (protectedBy) {
+          skipped.push({ rel: isDir ? `${rel}/` : rel, reason: `protected (${protectedBy})` });
+          continue;
+        }
       }
       const pattern = matcher.match(rel, isDir);
       if (pattern) {
@@ -167,6 +186,8 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
         }
       },
       plan.skipped,
+      undefined, // archive never tolerates an unreadable source folder: throw instead
+      true, // archive must never copy a protected file, whatever the config says
     );
 
     if (config.mirror) {

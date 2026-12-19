@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { commands } from "../src/commands/index.js";
+import { scanCommand, scanPaths } from "../src/commands/scan.js";
+import { ConfigError } from "../src/config.js";
+
+// assembled at runtime so no token-shaped string sits in the repository
+const FAKE_TOKEN = "ghp" + "_" + "aB3dE6gH9".repeat(4);
+
+function fixture(): string {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-scan-"));
+  const write = (rel: string, content: string) => {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), content);
+  };
+  write("notes/clean.md", "# nothing here\n");
+  write("notes/deep/plan.md", "plan\n");
+  write("raw/transcript.jsonl", `{"t":"${FAKE_TOKEN}"}\n`);
+  write(".env", `TOKEN=${FAKE_TOKEN}\n`);
+  write("node_modules/pkg/index.js", `const t = "${FAKE_TOKEN}";\n`);
+  return dir;
+}
+
+async function run(cwd: string, argv: string[] = []): Promise<{ code: number; lines: string[] }> {
+  const lines: string[] = [];
+  const code = await scanCommand.run({ argv, cwd, log: (line) => lines.push(line) });
+  return { code, lines };
+}
+
+test("scan is a registered command", () => {
+  assert.ok(commands.includes(scanCommand));
+});
+
+test("a clean folder without config or .git exits 0 and counts scanned and skipped files", async () => {
+  const dir = fixture();
+  const { code, lines } = await run(dir);
+  assert.equal(code, 0);
+  assert.equal(lines[0], "✓ Secret scan: clean. 2 files scanned, 3 skipped.");
+  assert.match(lines[1]!, /excluded: /);
+});
+
+test("a finding exits 1 and reports file, line and rule without the value", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, "notes", "deploy.md"), `line one\ntoken: ${FAKE_TOKEN}\n`);
+  const { code, lines } = await run(dir);
+  const out = lines.join("\n");
+  assert.equal(code, 1);
+  assert.match(lines[0]!, /^✗ Secret scan: 1 finding in 1 file\. 3 files scanned, 3 skipped\.$/);
+  assert.ok(lines.includes(`  ${path.join("notes", "deploy.md")}`));
+  assert.match(out, /line 2: .*\[github-token\]/);
+  assert.ok(!out.includes(FAKE_TOKEN));
+});
+
+test("vefkit-allow on a line is honoured", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, "notes", "docs.md"), `example: ${FAKE_TOKEN} vefkit-allow\n`);
+  assert.equal((await run(dir)).code, 0);
+});
+
+test("a single file is scanned, even one the built-in excludes would skip in a folder", async () => {
+  const dir = fixture();
+  const clean = await run(dir, ["notes/clean.md"]);
+  assert.equal(clean.code, 0);
+  assert.equal(clean.lines[0], "✓ Secret scan: clean. 1 file scanned, 0 skipped.");
+
+  const env = await run(dir, [".env"]);
+  assert.equal(env.code, 1);
+  assert.ok(env.lines.includes("  .env"));
+});
+
+test("--exclude skips matching files and can be repeated", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, "notes", "deploy.md"), `token: ${FAKE_TOKEN}\n`);
+  writeFileSync(path.join(dir, "old.txt"), `token: ${FAKE_TOKEN}\n`);
+  assert.equal((await run(dir)).code, 1);
+  assert.equal((await run(dir, ["--exclude", "deploy.md", "-e", "old.txt"])).code, 0);
+});
+
+test("scan still detects secrets in protected names re-included in a folder walk", async () => {
+  const dir = fixture();
+  const pem = path.join("certs", "deploy.pem");
+  const key = path.join("keys", "id_rsa");
+  mkdirSync(path.join(dir, "certs"), { recursive: true });
+  mkdirSync(path.join(dir, "keys"), { recursive: true });
+  writeFileSync(path.join(dir, pem), `token: ${FAKE_TOKEN}\n`);
+  writeFileSync(path.join(dir, key), `token: ${FAKE_TOKEN}\n`);
+
+  // folder walks skip these names by default, just like archive's built-ins
+  assert.equal((await run(dir)).code, 0);
+
+  // unlike archive, scan has no unoverridable hard excludes: `!` brings them
+  // back into the walk so a folder holding a private key cannot report clean
+  const { code, lines } = await run(dir, ["-e", "!*.pem", "-e", "!id_rsa*"]);
+  assert.equal(code, 1);
+  const out = lines.join("\n");
+  assert.ok(lines.includes(`  ${pem}`), "the .pem is scanned and reported");
+  assert.ok(lines.includes(`  ${key}`), "id_rsa is scanned and reported");
+  assert.match(out, /\[github-token\]/);
+  assert.ok(!out.includes(FAKE_TOKEN));
+});
+
+test("a transcript the folder walk skips is scanned when the file itself is given", async () => {
+  const dir = fixture();
+  assert.equal((await run(dir)).code, 0);
+  const named = await run(dir, [path.join("raw", "transcript.jsonl")]);
+  assert.equal(named.code, 1);
+  assert.ok(named.lines.includes(`  ${path.join("raw", "transcript.jsonl")}`));
+});
+
+test("several paths are scanned once each, and a missing path is a usage error", () => {
+  const dir = fixture();
+  const result = scanPaths(["notes", "notes/clean.md", "notes"], dir);
+  assert.equal(result.scanned, 2);
+  assert.throws(() => scanPaths(["nope"], dir), ConfigError);
+});
+
+test("a vefkit.config.json in the folder is not read", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, "vefkit.config.json"), "{ this is not json");
+  writeFileSync(path.join(dir, "notes", "deploy.md"), `token: ${FAKE_TOKEN}\n`);
+  assert.equal((await run(dir)).code, 1);
+});
+
+test("--verbose lists every skipped entry with its reason", async () => {
+  const { lines } = await run(fixture(), ["--verbose"]);
+  assert.ok(lines.some((l) => l.includes(".env") && l.includes("excluded by")));
+});
+
+const noSymlinks = process.platform === "win32" ? "creating symlinks needs extra rights on Windows" : false;
+// chmod 000 does not stop root, and Windows has no such mode
+const noChmod =
+  process.platform === "win32" || process.getuid?.() === 0 ? "cannot make a file unreadable here" : false;
+
+test("symlinks inside the tree are skipped, never followed", { skip: noSymlinks }, async () => {
+  const dir = fixture();
+  // a folder outside the scanned tree that looks like ~/.ssh, and a file next to it
+  const outside = mkdtempSync(path.join(tmpdir(), "vefkit-scan-outside-"));
+  mkdirSync(path.join(outside, ".ssh"));
+  writeFileSync(path.join(outside, ".ssh", "config"), `# token ${FAKE_TOKEN}\n`);
+  writeFileSync(path.join(outside, "secret.md"), `token: ${FAKE_TOKEN}\n`);
+  symlinkSync(path.join(outside, ".ssh"), path.join(dir, "notes", "ssh-link"), "dir");
+  symlinkSync(path.join(outside, "secret.md"), path.join(dir, "notes", "file-link.md"), "file");
+
+  const { code, lines } = await run(dir, ["--verbose"]);
+  assert.equal(code, 0);
+  assert.equal(lines[0], "✓ Secret scan: clean. 2 files scanned, 5 skipped.");
+  for (const name of ["ssh-link", "file-link.md"]) {
+    assert.ok(lines.some((l) => l.includes(path.join("notes", name)) && l.includes("(symlink)")));
+  }
+});
+
+test("a symlink given as a path is skipped too", { skip: noSymlinks }, async () => {
+  const dir = fixture();
+  const outside = mkdtempSync(path.join(tmpdir(), "vefkit-scan-outside-"));
+  writeFileSync(path.join(outside, "secret.md"), `token: ${FAKE_TOKEN}\n`);
+  symlinkSync(outside, path.join(dir, "link"), "dir");
+  const result = scanPaths(["link"], dir);
+  assert.deepEqual(result, { scanned: 0, skipped: [{ rel: "link", reason: "symlink" }], secrets: [] });
+});
+
+test("a binary file is skipped and not counted as scanned", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, "notes", "image.png"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 1]));
+  const { code, lines } = await run(dir);
+  assert.equal(code, 0);
+  assert.equal(lines[0], "✓ Secret scan: clean. 2 files scanned, 4 skipped.");
+  assert.match(lines[1]!, /1 binary/);
+
+  const single = await run(dir, [path.join("notes", "image.png")]);
+  assert.equal(single.lines[0], "✓ Secret scan: clean. 0 files scanned, 1 skipped.");
+});
+
+test("a file or folder that cannot be read is reported as skipped, and the scan goes on", { skip: noChmod }, async () => {
+  const dir = fixture();
+  const lockedFile = path.join(dir, "notes", "locked.md");
+  const lockedDir = path.join(dir, "notes", "locked-dir");
+  writeFileSync(lockedFile, `token: ${FAKE_TOKEN}\n`);
+  mkdirSync(lockedDir);
+  writeFileSync(path.join(dir, "notes", "zz-after.md"), `token: ${FAKE_TOKEN}\n`);
+  chmodSync(lockedFile, 0o000);
+  chmodSync(lockedDir, 0o000);
+  try {
+    const { code, lines } = await run(dir, ["--verbose"]);
+    // the readable file after the locked ones is still scanned and reported
+    assert.equal(code, 1);
+    assert.match(lines[0]!, /1 finding in 1 file\. 3 files scanned, 5 skipped\./);
+    assert.ok(lines.some((l) => l.includes("locked.md") && l.includes("could not read (EACCES)")));
+    assert.ok(lines.some((l) => l.includes("locked-dir") && l.includes("could not read (EACCES)")));
+  } finally {
+    chmodSync(lockedFile, 0o644);
+    chmodSync(lockedDir, 0o755);
+  }
+});

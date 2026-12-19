@@ -78,14 +78,14 @@ export const SECRET_RULES: readonly SecretRule[] = [
   {
     id: "url-credentials",
     description: "Password inside a URL",
-    regex: /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
+    regex: /\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,
     group: 1,
   },
   {
     id: "generic-secret",
     description: "Hard-coded secret assignment",
     regex:
-      /\b[A-Za-z0-9_.-]*(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]*["']?\s*[:=]\s*["']([^"'\s]{16,})["']/gi,
+      /\b[A-Za-z0-9_.-]{0,64}(?:api[_-]?key|secret|token|passwd|password|private[_-]?key)[A-Za-z0-9_.-]{0,64}["']?\s*[:=]\s*["']([^"'\s]{16,})["']/gi,
     group: 1,
   },
 ];
@@ -142,7 +142,7 @@ export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RUL
 }
 
 /** Decodes a text file (UTF-16 with a BOM, UTF-8 otherwise), or null for binary data. */
-function decodeText(buf: Uint8Array): string | null {
+export function decodeText(buf: Uint8Array): string | null {
   if (buf[0] === 0xff && buf[1] === 0xfe) return new TextDecoder("utf-16le").decode(buf);
   if (buf[0] === 0xfe && buf[1] === 0xff) return new TextDecoder("utf-16be").decode(buf);
   if (isBinary(buf)) return null;

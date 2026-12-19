@@ -6,6 +6,16 @@ All notable changes to vefkit are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `vefkit init <folder>...` writes a config with those folders as sources, so
+  `vefkit archive --dry-run` works right after it. Folders inside the home
+  directory are written as `~/...`. Without arguments `init` behaves as before.
+- `vefkit scan [path...]` runs the secret rules on any folder or file, with no
+  config file and no git repo. Same report as the archive block, `--exclude`
+  can be repeated, exit code `1` on findings. Symlinks are never followed;
+  binary and unreadable files are reported as skipped.
+
 ### Changed
 
 - **Breaking:** some files are now hard excludes that no config can override:
@@ -14,7 +24,20 @@ All notable changes to vefkit are listed here. The format follows
   `id_ed25519*`. This is a breaking change for configs that used to re-include
   a protected file with a `!` pattern (for example `!*.pem`): those configs now
   fail with a config error instead of archiving the file. Protected files are
-  marked `protected` in verbose output.
+  marked `protected` in verbose output. Hard excludes apply to `vefkit archive`
+  only; `vefkit scan` keeps looking at those files.
+- `vefkit archive` now stops with a configuration error (exit code `2`, was `3`)
+  when none of the source folders exist. The message names the config file,
+  lists the missing folders once, points out an unedited `vefkit init` starter
+  config and says what to edit. No git command runs in that case.
+
+### Security
+
+- **Breaking for JavaScript configs:** `vefkit.config.mjs` and
+  `vefkit.config.js` are no longer picked up from the current folder, because
+  loading them runs their code. Pass the file with `--config <path>` to use
+  it. Only `vefkit.config.json` is discovered automatically; when a JavaScript
+  config is found instead, the error says so and shows the flag.
 
 ## [0.1.0] - 2026-12-19
 

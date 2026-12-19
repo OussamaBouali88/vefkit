@@ -62,6 +62,7 @@ archive repo itself). Use `--config <path>` to point elsewhere.
 
 ```json
 {
+  "$schema": "https://raw.githubusercontent.com/VefkHQ/vefkit/main/schema/vefkit.config.schema.json",
   "archive": {
     "repo": ".",
     "sources": [
@@ -86,6 +87,11 @@ archive repo itself). Use `--config <path>` to point elsewhere.
 | `maxFileSize` | `10MB` | Larger files are skipped. |
 | `mirror` | `true` | Delete archive files whose source is gone (like `rsync --delete`). |
 
+The `$schema` line is optional. `vefkit init` writes it, and editors that
+understand JSON Schema (VS Code, JetBrains, Zed) use it for completion and
+inline errors while you type. vefkit itself never fetches it; the same file
+ships in the package as `schema/vefkit.config.schema.json`.
+
 A JavaScript config (`vefkit.config.mjs` or `.js` with a default export) works
 too, but only when you name it: `vefkit archive --config vefkit.config.mjs`.
 vefkit never loads one just because it is in the folder, since loading it runs
@@ -103,7 +109,7 @@ Built in, no configuration needed:
   `coverage/`, `__pycache__/`, `.venv/`, `venv/`
 - **Video, audio and heavy binaries:** `*.mp4`, `*.mov`, `*.avi`, `*.mkv`, `*.webm`,
   `*.wav`, `*.mp3`, `*.m4a`, `*.aac`, `*.flac`, `*.ogg`, `*.aif(f)`, `*.aep`,
-  `*.psd`, `*.zip`, `*.dmg`
+  `*.psd`, `*.zip`, `*.tar`, `*.tgz`, `*.bz2`, `*.xz`, `*.7z`, `*.rar`, `*.dmg`
 - **Raw transcripts:** `*.jsonl`, `*.jsonl.gz`
 - Anything larger than `maxFileSize`, symlinks, `.DS_Store`
 
@@ -130,16 +136,22 @@ so a folder holding a private key cannot report clean.
 The protected patterns are:
 
 - any entry named `.git` — a folder *or* a worktree/submodule gitfile
+- any entry named `.ssh` — a folder *or* a file
 - `.env` and `.env.*`, except `.env.example`
 - `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.keystore`
 - `id_rsa*`, `id_ed25519*`
 - `.npmrc`, `.netrc`
 
-A source whose **root folder itself** is `.git` or `.ssh` is a config error:
-vefkit never walks git internals or SSH metadata as an archive source, even
-though those folders are only excluded when they appear *below* a root. On
-Windows, `.git.` and `.git ` (trailing dot or space) are treated as `.git`, both
-for entries and for the source root.
+A source whose path contains a `.git` or `.ssh` folder **at any depth** is a
+config error: `~/.ssh/keys` and `repo/.git/hooks` are refused as well as a root
+named `.git` or `.ssh`. vefkit never walks git internals or SSH metadata as an
+archive source, even though those folders are also excluded when they appear
+*below* a root. On Windows, `.git.` and `.git ` (trailing dot or space) are
+treated as `.git`, both for entries and for source paths.
+
+Ordinary `exclude` patterns are matched literally, so on Linux `notes.` is not
+the same name as `notes`; the trailing-dot/space handling applies only to
+protected names.
 
 ### What gets copied
 
@@ -184,6 +196,14 @@ tokens), list it in `archive.allowSecrets`, with the same pattern syntax as
 Matching files are copied **without being scanned**, so keep the list narrow.
 Every run prints which files skipped the scan.
 
+Gzip files (`.gz`) are unpacked in memory and scanned like text. The unpacked
+output is capped at `archive.maxFileSize` (10 MB by default), which is also the
+limit against gzip bombs. Only one level is unpacked: a gzip inside a gzip is
+treated as a binary file. A gzip file that is corrupt or larger than the cap,
+and any binary file, is still archived, but the run lists it as archived without
+a secret scan. Binary files are not searched for secrets; if one may contain
+credentials, add it to `archive.exclude`.
+
 This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
 matter, also turn on your git host's push protection.
@@ -210,8 +230,11 @@ Nothing is written. Folders are walked with the built-in excludes listed under
 are skipped, and the summary says how many and why. Those names are protected
 in `archive`; `scan` only reads, so to check one of them give the file itself:
 `vefkit scan .env`. Symlinks are never followed. Binary files and files that
-cannot be read are counted as skipped, not as scanned. The exit code is `1`
-when something is found, so it works in scripts.
+cannot be read are counted as skipped, not as scanned. Gzip files are unpacked
+once and scanned like text; a gzip that is corrupt or over the size cap is not
+checked, and `scan` lists it by name under "Not checked for secrets". A run
+that did not check some file never prints "clean". The exit code is `1` when
+something is found, so it works in scripts.
 
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 
@@ -231,7 +254,28 @@ vefkit init [folder...]  create vefkit.config.json; each folder becomes a source
 vefkit scan [path...] [options]
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
   -v, --verbose            list every skipped file
+
+vefkit doctor [options]  check Node, git, the config, the archive repo and
+                         every source folder; changes nothing
+  -c, --config <path>    config file (default: ./vefkit.config.json)
 ```
+
+`vefkit doctor` is the quickest way to find out why a first run fails:
+
+```text
+✓ Node 22.11.0
+✓ git 2.47.1
+✓ config /Users/you/my-archive/vefkit.config.json
+✓ archive repo /Users/you/my-archive
+! the archive repo has no remote
+    "vefkit archive --push" needs one: git remote add origin <url>
+✗ source /Users/you/Documents/notes does not exist
+    create the folder, or fix "from" in the config
+
+1 problem found.
+```
+
+It exits `1` when a check fails; a line that starts with `!` is advice only.
 
 Exit codes: `0` ok, `1` secret scan blocked the commit, `2` usage or config
 error, `3` git or file system error. `--dry-run` also exits `1` on a secret, so
@@ -282,6 +326,9 @@ Thank you to everyone who has built vefkit.
 - [@sapeya-dev](https://github.com/sapeya-dev): Telegram bot token (#75) and Twilio API key SID (#63) secret rules
 - [@Divyanshgupta2580](https://github.com/Divyanshgupta2580): the `vefkit-allow-next-line` marker (#46)
 - [@2k5shubham](https://github.com/2k5shubham): the public roadmap board link (#45)
+- [@Moaz-Khur](https://github.com/Moaz-Khur): the First contribution (#93) and Contributors (#95) sections, the private reporting form and scope in SECURITY.md (#94), and GitHub Actions pinned to commit SHAs (#96)
+- [@OussamaBouali88](https://github.com/OussamaBouali88): normalised file modes for archived files (#90) and hard excludes that no config can override (#113)
+- [@viftode4](https://github.com/viftode4): bounded the `generic-secret` and `url-credentials` rules so long lines cannot slow the scan down (#135)
 
 If vefkit helped you, a star on GitHub helps other people find it.
 

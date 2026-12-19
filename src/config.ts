@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { findProtectedReinclude, isProtectedRootName, parseSize } from "./archive/exclude.js";
+import { findProtectedReinclude, isProtectedPath, parseSize } from "./archive/exclude.js";
 
 export const CONFIG_FILENAMES = ["vefkit.config.json", "vefkit.config.mjs", "vefkit.config.js"] as const;
 
@@ -96,9 +96,10 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
     const to = normalizeTarget(s.to, where);
     const from = resolve(s.from);
     // Walking a git or SSH metadata folder as the root would copy config,
-    // hooks and keys even though entries *below* a root are excluded.
-    if (isProtectedRootName(path.basename(from))) {
-      throw new ConfigError(`${where}.from must not be a .git or .ssh folder (got "${s.from}")`);
+    // hooks and keys even though entries *below* a root are excluded. Check
+    // every component, so `~/.ssh/keys` and `repo/.git/hooks` are refused too.
+    if (isProtectedPath(from)) {
+      throw new ConfigError(`${where}.from must not contain a .git or .ssh folder (got "${s.from}")`);
     }
     return { from, to, area: s.area ?? to.split("/")[0]! };
   });

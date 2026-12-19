@@ -14,10 +14,28 @@ All notable changes to vefkit are listed here. The format follows
 - `vefkit scan [path...]` runs the secret rules on any folder or file, with no
   config file and no git repo. Same report as the archive block, `--exclude`
   can be repeated, exit code `1` on findings. Symlinks are never followed;
-  binary and unreadable files are reported as skipped.
+  binary and unreadable files are reported as skipped. Files that could not be
+  checked for secrets (a corrupt or oversized gzip) are listed by name, and the
+  run does not print "clean" while any file is unchecked.
+- `vefkit doctor` checks the setup before the first run: Node version, git,
+  the config file, the archive repo and every source folder, one line per
+  check with a hint for each problem. Exit code `1` when a check fails. It
+  changes nothing and accepts `--config` (#30).
+- `vefkit` now suggests the closest command on a typo: `vefkit archvie` prints
+  `Did you mean "archive"?` before the help, when the edit distance is at most
+  2 or at most a third of the typed length (#101).
+
+- A JSON Schema for `vefkit.config.json` (`schema/vefkit.config.schema.json`,
+  shipped in the package). `vefkit init` writes a `$schema` line that points to
+  it, so editors offer completion and inline errors. The line is optional and
+  vefkit never fetches the schema (#10).
 
 ### Changed
 
+- Package metadata: expanded the npm `keywords` for discoverability (adding
+  `claude-code`, `ai-agents`, `secret-scanning`, `secrets`, `session-archive`,
+  `developer-tools`, `agents` and `zero-dependency`) and pointed `homepage` at
+  the repository instead of the README anchor.
 - **Breaking:** some files are now hard excludes that no config can override:
   `.git` entries (a folder *or* a worktree/submodule gitfile), `.env`/`.env.*`
   (except `.env.example`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*` and
@@ -33,17 +51,32 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Security
 
-- **Breaking:** `.npmrc`, `.netrc` and `*.keystore` are now hard excludes, so a
-  `!` pattern in `archive.exclude` can no longer re-include them. A source whose
-  root folder is `.git` or `.ssh` is a config error, and on Windows the names
-  `.git.` and `.git ` (trailing dot/space) are treated as `.git`. Hard excludes
-  still apply to `vefkit archive` only; `vefkit scan` keeps looking at these
-  names.
+- **Breaking:** `.npmrc`, `.netrc`, `*.keystore` and `.ssh` are now hard excludes,
+  so a `!` pattern in `archive.exclude` can no longer re-include them. A source
+  whose path contains a `.git` or `.ssh` folder at any depth is a config error,
+  and on Windows the names `.git.` and `.git ` (trailing dot/space) are treated
+  as `.git`. Hard excludes still apply to `vefkit archive` only; `vefkit scan`
+  keeps looking at these names.
+- Gzip files are scanned inside: `notes.md.gz` with a token in it blocks the
+  run like a plain file would. Unpacking stops at `archive.maxFileSize`; a
+  larger or corrupt gzip, and any binary file, is archived with a notice that
+  it was not scanned, listed in the run output (with `--verbose`, file by
+  file). Archive formats (`*.tar`, `*.tgz`, `*.bz2`, `*.xz`, `*.7z`, `*.rar`)
+  are now in the built-in excludes.
+- Release workflow for npm trusted publishing (GitHub OIDC): versions are
+  published from GitHub Actions with no stored npm token, and npm attaches a
+  provenance statement that links the package to the commit and workflow run
+  that built it. `docs/releasing.md` describes the process and how to check a
+  published version. Takes effect with the first release made through it (#84).
 - **Breaking for JavaScript configs:** `vefkit.config.mjs` and
   `vefkit.config.js` are no longer picked up from the current folder, because
   loading them runs their code. Pass the file with `--config <path>` to use
   it. Only `vefkit.config.json` is discovered automatically; when a JavaScript
   config is found instead, the error says so and shows the flag.
+- The `generic-secret` and `url-credentials` rules no longer take quadratic
+  time on long lines of repeated text (a 60 KB line took several seconds).
+  A key name is matched with at most 64 characters before and after the
+  keyword, a URL scheme with at most 31. By @viftode4 in #135.
 
 ## [0.1.0] - 2026-12-19
 

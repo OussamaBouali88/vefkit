@@ -77,7 +77,10 @@ test("rejects invalid configs with a message that names the field", () => {
 test("rejects any exclude pattern that re-includes a protected file", () => {
   const attempts = [
     "!.git",
+    "!.ssh",
     "!deep/.git",
+    "!deep/.ssh",
+    "!.ssh.", // Windows trailing-dot variant
     "!.env",
     "!.env.*",
     "!*.pem",
@@ -107,21 +110,23 @@ test("rejects any exclude pattern that re-includes a protected file", () => {
   }
 });
 
-test("refuses a source whose root is .git or .ssh", () => {
+test("refuses a source whose path contains a .git or .ssh folder", () => {
+  const expected = `archive.sources[0].from must not contain a .git or .ssh folder`;
   for (const name of [".git", ".ssh", ".GIT", ".SSH", ".git.", ".git ", ".ssh.", ".ssh "]) {
     assert.throws(
       () => parse({ sources: [{ from: path.join("/work/proj", name), to: "a" }] }),
-      (err: Error) =>
-        err instanceof ConfigError &&
-        err.message.startsWith(`archive.sources[0].from must not be a .git or .ssh folder`),
+      (err: Error) => err instanceof ConfigError && err.message.startsWith(expected),
       name,
     );
   }
-  // the form called out in the issue: an expanded home path
-  assert.throws(
-    () => parse({ sources: [{ from: "~/proj/.git", to: "a" }] }),
-    /must not be a \.git or \.ssh folder/,
-  );
+  // any component counts, not just the root's own name (the review's examples)
+  for (const from of ["/home/tester/.ssh/keys", "/work/proj/.git/hooks", "~/proj/.git/hooks"]) {
+    assert.throws(
+      () => parse({ sources: [{ from, to: "a" }] }),
+      (err: Error) => err instanceof ConfigError && err.message.startsWith(expected),
+      from,
+    );
+  }
   // similarly named, ordinary folders are still allowed as sources
   for (const name of [".github", ".ssh-keys", "project/.git-notes", "git"]) {
     const from = path.join("/work/proj", name);

@@ -68,10 +68,12 @@ export function walkSource(
   onUnreadableDir?: (rel: string, err: NodeJS.ErrnoException) => void,
   /**
    * Enforce the hard excludes that config cannot override (see HARD_EXCLUDES).
-   * Archive passes true; scan leaves this off so `!` re-includes still let it
-   * look at names like `.env` or `*.pem` during a folder walk.
+   * On by default: any caller that walks a folder has to opt out deliberately,
+   * so a new command cannot accidentally archive or copy a protected file.
+   * Only `scan` opts out, letting `!` re-includes bring names like `.env` or
+   * `*.pem` back into a folder walk.
    */
-  enforceProtected = false,
+  enforceProtected = true,
 ): void {
   const visit = (dir: string, relDir: string) => {
     let entries;
@@ -91,9 +93,9 @@ export function walkSource(
       }
       const isDir = entry.isDirectory();
       if (!isDir && !entry.isFile()) continue;
-      // Hard excludes apply only to archive: they are checked first, override
-      // any user pattern and can never be negated. The secret scan deliberately
-      // leaves them off so it can still look at `.env`, `*.pem`, `id_rsa*`, etc.
+      // Hard excludes are on by default: they are checked first, override any
+      // user pattern and can never be negated. Only callers that opt out (the
+      // secret scan) skip them to look at `.env`, `*.pem`, `id_rsa*`, etc.
       if (enforceProtected) {
         const protectedBy = matcher.matchProtected(rel, isDir);
         if (protectedBy) {
@@ -187,7 +189,8 @@ export function planArchive(config: ArchiveConfig): SourcePlan[] {
       },
       plan.skipped,
       undefined, // archive never tolerates an unreadable source folder: throw instead
-      true, // archive must never copy a protected file, whatever the config says
+      // enforceProtected is left at its safe default: archive must never copy a
+      // protected file, whatever the config says.
     );
 
     if (config.mirror) {

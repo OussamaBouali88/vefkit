@@ -14,8 +14,9 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
+import { createExcludeMatcher } from "../src/archive/exclude.js";
 import { buildCommitMessage, formatSkippedSummary, runArchive } from "../src/archive/run.js";
-import { planArchive } from "../src/archive/sync.js";
+import { planArchive, walkSource, type SkippedEntry } from "../src/archive/sync.js";
 import { archiveCommand } from "../src/commands/archive.js";
 import { isStarterSources, STARTER_CONFIG } from "../src/commands/init.js";
 import { ConfigError, parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
@@ -136,6 +137,28 @@ test("archive never plans a protected file, even if a ! re-include reaches the m
   assert.ok(!rels.some((r) => r.endsWith("id_rsa")), "no id_rsa is planned");
   assert.ok(!rels.some((r) => r.endsWith("/.env")), "no .env is planned");
   assert.ok(rels.includes("notes/ideas.md"), "ordinary files are still planned");
+});
+
+test("walkSource protects files by default, without the flag", () => {
+  const folder = path.join(root, "walk-default");
+  write(path.join(folder, "notes.md"), "notes\n");
+  write(path.join(folder, ".env"), "SECRET=1\n");
+  write(path.join(folder, "certs/deploy.pem"), "not a real key\n");
+  write(path.join(folder, "keys/id_rsa"), "not a real key\n");
+
+  // No defaults and no user patterns: the only thing that can keep a protected
+  // name out is walkSource's own protection, with no flag passed by the caller.
+  const matcher = createExcludeMatcher([], []);
+  const kept: string[] = [];
+  const skipped: SkippedEntry[] = [];
+  walkSource(folder, matcher, 1024 * 1024, (rel) => kept.push(rel), skipped);
+
+  assert.deepEqual(kept, ["notes.md"]);
+  assert.deepEqual(
+    skipped.map((entry) => entry.rel).sort(),
+    [".env", "certs/deploy.pem", "keys/id_rsa"],
+  );
+  assert.ok(skipped.every((entry) => entry.reason.startsWith("protected (")), "skipped as protected");
 });
 
 test(

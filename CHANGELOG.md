@@ -17,10 +17,11 @@ All notable changes to vefkit are listed here. The format follows
   `-e` wins over a `.gitignore` line. Patterns reuse the `exclude` matcher
   (`*`, `**`, trailing `/`, leading `/`, `!`, last match wins); character
   classes and backslash escapes are unsupported, so those lines are ignored
-  and reported with `--verbose`. Protected credential files are still scanned
-  when the folder holding them is ignored, while `.git` metadata is never
-  walked. Only 1 MB of `.gitignore` is read; a larger or unreadable one is not
-  applied and is reported in the output (#140, #155).
+  and reported with `--verbose`. Protected credential files are always scanned,
+  whether a `.gitignore` line names them directly or ignores the folder holding
+  them, while `.git` metadata is never walked. Only 1 MB of `.gitignore` is read;
+  a larger or unreadable one is not applied and is reported in the output
+  (#140, #155).
 - Secret scan now detects Discord webhook URLs (`discord-webhook`), redacting
   only the token portion (#100).
 - `vefkit init <folder>...` writes a config with those folders as sources, so

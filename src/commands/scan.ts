@@ -234,7 +234,23 @@ export function scanPaths(
         // matcher. User `-e` patterns come last so explicit excludes win, and no
         // negated protected-name list is appended: that used to re-include
         // `.git` and override a user's own `-e .env`.
-        matcher = createExcludeMatcher([...parsed.patterns, ...exclude], asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
+        const augmented = createExcludeMatcher(
+          [...parsed.patterns, ...exclude],
+          asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES,
+        );
+        // A protected credential name is scanned at every level, even when a
+        // .gitignore line names it directly (a bare `.env` or a `*.pem` glob).
+        // Decide those files with the normal scan matcher only — noise plus the
+        // caller's own `-e` — so an ignore line cannot hide them while an
+        // explicit exclude still wins. This is the same `baseMatcher` the
+        // ignored-folder walk below uses, so both levels behave identically.
+        matcher = {
+          match(rel, isDir) {
+            if (!isDir && credentialMatcher.match(rel, false)) return baseMatcher.match(rel, isDir);
+            return augmented.match(rel, isDir);
+          },
+          matchProtected: (rel, isDir) => augmented.matchProtected(rel, isDir),
+        };
         reasonForExclude = (pattern) => (ignored.has(pattern) ? "ignored by .gitignore" : `excluded by ${pattern}`);
         onExcludedDir = (rel, dirAbs, pattern) => {
           if (!ignored.has(pattern)) return; // only folders skipped because of .gitignore
@@ -304,11 +320,12 @@ a live secret. Only the root .gitignore is read (not nested or global ones),
 no git command runs and no git repo is needed. A file named directly as a path
 is always scanned. An explicit -e pattern wins over a .gitignore line; among
 .gitignore lines themselves the last match wins (leading "!" re-includes).
-Protected credential files such as .env or id_rsa are still scanned even when
-a folder containing them (e.g. secrets/) is ignored; git metadata is never
-walked. Unsupported patterns (character classes, backslash escapes) are ignored
-and listed with --verbose. A .gitignore over 1 MB, or one that cannot be read,
-is not applied and is reported in the output.
+Protected credential files such as .env or id_rsa are always scanned, both
+when .gitignore names them directly and when a folder containing them is
+ignored (e.g. secrets/); git metadata is never walked. Unsupported patterns
+(character classes, backslash escapes) are ignored and listed with --verbose.
+A .gitignore over 1 MB, or one that cannot be read, is not applied and is
+reported in the output.
 
 Options:
   -e, --exclude <pattern>  skip matching files or folders; can be repeated

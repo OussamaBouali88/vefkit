@@ -247,10 +247,11 @@ pattern matches it, and an explicit `-e` still wins over a `.gitignore` line.
 The patterns use the same matcher as `exclude`: `*`, `**`, `?`, a trailing `/`,
 a leading `/` and a leading `!` with last match winning. Character classes and
 backslash escapes are not supported: those lines are ignored and listed with
-`--verbose`. Protected credential files (`.env`, keys, ...) are still scanned
-when the folder holding them is ignored, but git metadata (`.git/`) is never
-walked. Only the first 1 MB of `.gitignore` is read; a larger or unreadable one
-is not applied and is reported in the output.
+`--verbose`. Protected credential files (`.env`, keys, ...) are always scanned
+with the flag too — whether a `.gitignore` line names them directly or ignores
+the folder holding them — though git metadata (`.git/`) is never walked and an
+explicit `-e` still wins. Only the first 1 MB of `.gitignore` is read; a larger
+or unreadable one is not applied and is reported in the output.
 
 To report a vulnerability in vefkit itself, see [SECURITY.md](SECURITY.md).
 

@@ -80,6 +80,11 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Security
 
+- Symlinks are never followed, on either side. Source-side symlinks stay skipped
+  and are now counted on the plan line beside excluded files. Before any copy or
+  mirror deletion, vefkit `lstat`s every existing path component below the
+  archive repo root and stops with exit code `3` if one is a symlink, naming the
+  link to remove; nothing is written or deleted through it (#77).
 - **Breaking:** `.npmrc`, `.netrc`, `*.keystore` and `.ssh` are now hard excludes,
   so a `!` pattern in `archive.exclude` can no longer re-include them. A source
   whose path contains a `.git` or `.ssh` folder at any depth is a config error,

@@ -191,7 +191,12 @@ Built in, no configuration needed:
   `*.wav`, `*.mp3`, `*.m4a`, `*.aac`, `*.flac`, `*.ogg`, `*.aif(f)`, `*.aep`,
   `*.psd`, `*.zip`, `*.tar`, `*.tgz`, `*.bz2`, `*.xz`, `*.7z`, `*.rar`, `*.dmg`
 - **Raw transcripts:** `*.jsonl`, `*.jsonl.gz`
-- Anything larger than `maxFileSize`, symlinks, `.DS_Store`
+- Anything larger than `maxFileSize`, `.DS_Store`
+- **Symlinks:** never followed. On the source side a symlink is skipped and
+  counted on the plan line next to excluded files (`--verbose` names each one).
+  In the archive repo, vefkit refuses to write or delete through a symlink: if
+  a target folder or any folder below it is a symlink, the run stops before
+  copying or deleting anything, names the symlink and tells you to remove it.
 
 Patterns in `exclude` use a small gitignore-like syntax: `*` within a path
 segment, `**` across segments, a trailing `/` for folders only, a leading `/`

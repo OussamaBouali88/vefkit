@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -17,7 +18,8 @@ import path from "node:path";
 import { beforeEach, test } from "node:test";
 import { createExcludeMatcher } from "../src/archive/exclude.js";
 import { buildCommitMessage, formatSkippedSummary, runArchive } from "../src/archive/run.js";
-import { planArchive, walkSource, type SkippedEntry } from "../src/archive/sync.js";
+import { planArchive, SymlinkError, walkSource, type SkippedEntry } from "../src/archive/sync.js";
+import { main } from "../src/cli.js";
 import { archiveCommand } from "../src/commands/archive.js";
 import { isStarterSources, STARTER_CONFIG } from "../src/commands/init.js";
 import { ConfigError, parseArchiveConfig, type ArchiveConfig } from "../src/config.js";
@@ -33,6 +35,8 @@ Object.assign(process.env, {
 });
 
 const FAKE_TOKEN = "ghp" + "_" + "aB3dE5gH7jK9mN1pQ".repeat(3).slice(0, 36);
+// Creating symlinks on Windows needs elevated rights or developer mode (#7).
+const symlinkSkip = process.platform === "win32" ? "symlinks need elevated rights on Windows (#7)" : false;
 
 let root: string;
 let repo: string;
@@ -383,6 +387,197 @@ test("custom message, symlinks skipped, non-ASCII names survive", () => {
   assert.ok(existsSync(path.join(repo, "notes/görüşme notları.md")));
   assert.equal(existsSync(path.join(repo, "notes/link")), false);
 });
+
+test(
+  "a symlink to a file outside the source is skipped and never pulls the file in",
+  { skip: symlinkSkip },
+  () => {
+    const secret = path.join(root, "vault/token.txt");
+    write(secret, `token: ${FAKE_TOKEN}\n`);
+    symlinkSync(secret, path.join(notes, "vault-link"));
+
+    const result = runArchive(config, {}, log);
+    assert.equal(result.status, "committed");
+
+    const tracked = git("ls-files").split("\n");
+    assert.ok(!tracked.some((f) => f.includes("vault-link")), "the link is not archived");
+    for (const file of tracked) {
+      assert.ok(
+        !readFileSync(path.join(repo, file), "utf8").includes(FAKE_TOKEN),
+        `${file} does not contain the secret behind the link`,
+      );
+    }
+    assert.equal(existsSync(path.join(repo, "notes/vault-link")), false);
+    assert.ok(lines.some((l) => l.includes("excluded, 1 symlink skipped")));
+  },
+);
+
+test(
+  "a symlink to a folder holding secrets is never walked",
+  { skip: symlinkSkip },
+  () => {
+    const outside = path.join(root, "outside-secrets");
+    write(path.join(outside, "id_rsa"), `token: ${FAKE_TOKEN}\n`);
+    symlinkSync(outside, path.join(notes, "mount"));
+
+    const result = runArchive(config, {}, log);
+    assert.equal(result.status, "committed");
+    assert.equal(existsSync(path.join(repo, "notes/mount")), false);
+    assert.ok(!git("ls-files").split("\n").some((f) => f.startsWith("notes/mount")));
+    assert.ok(lines.some((l) => l.includes("1 symlink skipped")));
+  },
+);
+
+test(
+  "a source root that is itself a symlink is not followed",
+  { skip: symlinkSkip },
+  () => {
+    const real = path.join(root, "real-notes");
+    write(path.join(real, "secret.md"), `token: ${FAKE_TOKEN}\n`);
+    const link = path.join(root, "linked-notes");
+    symlinkSync(real, link);
+
+    const linked = parseArchiveConfig(
+      {
+        repo,
+        sources: [
+          { from: notes, to: "notes" },
+          { from: link, to: "linked" },
+        ],
+        maxFileSize: "1kb",
+      },
+      root,
+    );
+    assert.equal(planArchive(linked)[1]!.missing, true, "a symlinked root is treated as absent");
+
+    const result = runArchive(linked, {}, log);
+    assert.equal(result.status, "committed");
+    assert.equal(existsSync(path.join(repo, "linked")), false);
+    assert.ok(!git("ls-files").split("\n").some((f) => f.startsWith("linked/")));
+    assert.ok(existsSync(path.join(repo, "notes/ideas.md")), "the real source is still archived");
+  },
+);
+
+test(
+  "a chain of symlinks in the source is skipped at the first link",
+  { skip: symlinkSkip },
+  () => {
+    const outside = path.join(root, "chain-target");
+    write(path.join(outside, "secret.md"), `token: ${FAKE_TOKEN}\n`);
+    const second = path.join(root, "chain-second");
+    symlinkSync(outside, second);
+    symlinkSync(second, path.join(notes, "chain-first"));
+
+    // A symlinked root made of a chain is not followed either.
+    const realRoot = path.join(root, "chain-real-root");
+    write(path.join(realRoot, "leak.md"), `token: ${FAKE_TOKEN}\n`);
+    const mid = path.join(root, "chain-mid");
+    symlinkSync(realRoot, mid);
+    const rootLink = path.join(root, "chain-root-link");
+    symlinkSync(mid, rootLink);
+    const chained = parseArchiveConfig(
+      { repo, sources: [{ from: rootLink, to: "chainroot" }], maxFileSize: "1kb" },
+      root,
+    );
+    assert.equal(planArchive(chained)[0]!.missing, true);
+
+    const result = runArchive(config, {}, log);
+    assert.equal(result.status, "committed");
+    assert.equal(existsSync(path.join(repo, "notes/chain-first")), false);
+    assert.ok(!git("ls-files").split("\n").some((f) => f.includes("chain")));
+  },
+);
+
+test(
+  "an archive target that is a symlink stops the run before writing or deleting outside the repo",
+  { skip: symlinkSkip },
+  () => {
+    assert.equal(runArchive(config, {}, log).status, "committed");
+
+    const outside = path.join(root, "outside-archive");
+    write(path.join(outside, "keep.txt"), "do not touch\n");
+    const target = path.join(repo, "notes");
+    rmSync(target, { recursive: true });
+    symlinkSync(outside, target);
+
+    assert.throws(
+      () => runArchive(config, {}, log),
+      (err: Error) => err instanceof SymlinkError && err.message.includes(target),
+    );
+
+    // Mirror mode would have planned "notes/keep.txt" for deletion; nothing
+    // inside the symlink target was added or removed.
+    assert.deepEqual(readdirSync(outside).sort(), ["keep.txt"]);
+    assert.equal(readFileSync(path.join(outside, "keep.txt"), "utf8"), "do not touch\n");
+    assert.equal(git("log", "--oneline").split("\n").length, 2);
+  },
+);
+
+test(
+  "a symlink below an archive target is caught before any copy",
+  { skip: symlinkSkip },
+  () => {
+    assert.equal(runArchive(config, {}, log).status, "committed");
+
+    const outside = path.join(root, "outside-sub");
+    mkdirSync(outside);
+    const link = path.join(repo, "claude-sessions/nested");
+    rmSync(link, { recursive: true });
+    symlinkSync(outside, link);
+
+    assert.throws(
+      () => runArchive(config, {}, log),
+      (err: Error) => err instanceof SymlinkError && err.message.includes(link),
+    );
+    assert.deepEqual(readdirSync(outside), [], "nothing was written through the link");
+  },
+);
+
+test(
+  "the CLI maps a destination symlink to exit code 3",
+  { skip: symlinkSkip },
+  async () => {
+    assert.equal(runArchive(config, {}, log).status, "committed");
+
+    const outside = path.join(root, "outside-cli");
+    write(path.join(outside, "keep.txt"), "keep\n");
+    const target = path.join(repo, "notes");
+    rmSync(target, { recursive: true });
+    symlinkSync(outside, target);
+
+    const file = path.join(repo, "vefkit.config.json");
+    write(
+      file,
+      JSON.stringify({
+        archive: {
+          repo,
+          sources: [
+            { from: sessions, to: "claude-sessions", area: "claude" },
+            { from: notes, to: "notes" },
+          ],
+          maxFileSize: "1kb",
+        },
+      }),
+    );
+
+    const originalError = console.error;
+    const originalLog = console.log;
+    const errors: string[] = [];
+    console.error = (...args: unknown[]) => errors.push(args.map(String).join(" "));
+    console.log = () => {};
+    let code: number;
+    try {
+      code = await main(["archive", "--config", file]);
+    } finally {
+      console.error = originalError;
+      console.log = originalLog;
+    }
+
+    assert.equal(code, 3);
+    assert.ok(errors.some((e) => e.includes(target) && e.includes("symlink")), errors.join("\n"));
+    assert.deepEqual(readdirSync(outside).sort(), ["keep.txt"]);
+  },
+);
 
 test("refuses a repo that is not a git repository, or one nested in a source", () => {
   const plain = { ...config, repo: path.join(root, "plain") };

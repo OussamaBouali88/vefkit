@@ -1,5 +1,6 @@
+import { existsSync, lstatSync } from "node:fs";
 import path from "node:path";
-import { ConfigError, type ArchiveConfig } from "../config.js";
+import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import * as git from "./git.js";
 import { scanFile } from "./secrets.js";
 import {
@@ -15,6 +16,8 @@ import {
 export interface ArchiveOptions {
   dryRun?: boolean;
   push?: boolean;
+  /** run `git pull --rebase` in the archive repo before planning (a dry run only announces it) */
+  pull?: boolean;
   /** overrides the generated commit message */
   message?: string;
   verbose?: boolean;
@@ -145,6 +148,11 @@ export function buildCommitMessage(
   return `archive: sync ${areas.join(", ")} ${stats}`;
 }
 
+/** Same missing-source test planArchive uses, available before any git command runs. */
+function missingSource(source: ArchiveSource): boolean {
+  return !existsSync(source.from) || !lstatSync(source.from).isDirectory();
+}
+
 function noSourcesMessage(config: ArchiveConfig, options: ArchiveOptions): string {
   const where = options.configFile ?? "your config";
   const lines = [
@@ -164,9 +172,8 @@ export function runArchive(
   options: ArchiveOptions = {},
   log: Logger = console.log,
 ): ArchiveResult {
-  const plans = planArchive(config);
   // Nothing to archive is a configuration problem: say what to edit, before any git command runs.
-  if (plans.every((p) => p.missing)) throw new ConfigError(noSourcesMessage(config, options));
+  if (config.sources.every(missingSource)) throw new ConfigError(noSourcesMessage(config, options));
 
   if (!git.isGitRepo(config.repo)) {
     throw new git.GitError(
@@ -174,8 +181,49 @@ export function runArchive(
     );
   }
 
+  // Pull before planning: the plan, including mirror deletions, must see the
+  // files another machine pushed. A dry run only announces the pull.
+  let pulled = false;
+  if (options.pull) {
+    if (options.dryRun) {
+      log(`Dry run: would run git pull --rebase in ${config.repo} (nothing pulled).`);
+      pulled = true;
+    } else {
+      const targets = config.sources.map((s) => s.to);
+      const dirty = git.dirtyPaths(config.repo, targets);
+      if (dirty.length) {
+        throw new git.GitError(
+          `archive repo ${config.repo} has uncommitted changes in the folders vefkit archives (${targets.join(", ")}):\n` +
+            dirty.map((line) => `    ${line}`).join("\n") +
+            "\n  commit or stash them, then retry: vefkit archive --pull",
+        );
+      }
+      if (!git.upstream(config.repo)) {
+        log(`! archive repo ${config.repo} has no upstream; skipping git pull --rebase.`);
+      } else {
+        try {
+          git.pullRebase(config.repo);
+          pulled = true;
+          log(`✓ pulled in ${config.repo}`);
+        } catch (err) {
+          const stopped = git.isRebasing(config.repo);
+          if (stopped) git.abortRebase(config.repo);
+          throw new git.GitError(
+            `git pull --rebase failed in ${config.repo}: ${(err as Error).message}\n` +
+              `  ${stopped ? "The rebase was aborted and nothing was changed." : "Nothing was changed."} ` +
+              `Resolve or stash your local changes, or run "git pull --rebase" by hand in that repo, then retry: vefkit archive --pull`,
+          );
+        }
+      }
+    }
+  }
+
+  const plans = planArchive(config);
   const result: ArchiveResult = { status: "no-changes", plans, secrets: [], allowed: [], unscanned: [], pushed: false };
   if (options.dryRun) log("Dry run: nothing will be copied, committed or pushed.");
+  if (pulled && config.mirror) {
+    log('! "mirror": true removes files that exist only on the other machine; use "mirror": false or per-machine "to" folders (see README "Two machines").');
+  }
   printPlans(log, plans, options.verbose ?? false);
 
   // 1. Scan what is about to enter the archive, before a single byte is written.

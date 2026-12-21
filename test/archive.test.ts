@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -15,7 +15,9 @@ import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { createExcludeMatcher } from "../src/archive/exclude.js";
+import { GitError } from "../src/archive/git.js";
 import { buildCommitMessage, formatSkippedSummary, runArchive } from "../src/archive/run.js";
 import { planArchive, walkSource, type SkippedEntry } from "../src/archive/sync.js";
 import { archiveCommand } from "../src/commands/archive.js";
@@ -507,4 +509,200 @@ test("an unedited starter config is called out, and the command exits through Co
     archiveCommand.run({ argv: ["--dry-run"], cwd: repo, log }),
     (err: Error) => err instanceof ConfigError && err.message.includes(file),
   );
+});
+
+const gitIn = (dir: string, ...args: string[]) =>
+  execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+
+/** Two local clones of a bare repo: a second machine, with no network involved. */
+function twoClones() {
+  const bare = path.join(root, "shared.git");
+  execFileSync("git", ["init", "--bare", "-q", "-b", "main", bare], { cwd: root });
+  const seed = path.join(root, "seed");
+  execFileSync("git", ["clone", "-q", bare, seed], { cwd: root, stdio: ["ignore", "pipe", "ignore"] });
+  write(path.join(seed, "README.md"), "archive\n");
+  gitIn(seed, "add", "README.md");
+  gitIn(seed, "commit", "-q", "-m", "init");
+  gitIn(seed, "push", "-q", "-u", "origin", "HEAD");
+  const a = path.join(root, "machine-a");
+  const b = path.join(root, "machine-b");
+  execFileSync("git", ["clone", "-q", bare, a], { cwd: root });
+  execFileSync("git", ["clone", "-q", bare, b], { cwd: root });
+  return { bare, a, b };
+}
+
+function machine(repo: string, name: string, mirror = false) {
+  const from = path.join(root, `source-${name}`);
+  mkdirSync(from, { recursive: true });
+  const config = parseArchiveConfig({ repo, sources: [{ from, to: "notes" }], mirror }, root);
+  return { from, config };
+}
+
+/** A file both machines changed, so the second machine's rebase stops on a conflict. */
+function conflictSetup() {
+  const { a, b } = twoClones();
+  const ma = machine(a, "a");
+  const mb = machine(b, "b");
+  write(path.join(ma.from, "shared.md"), "base\nfrom A\n");
+  runArchive(ma.config, { push: true }, log);
+  write(path.join(mb.from, "shared.md"), "base\nfrom B\n");
+  runArchive(mb.config, {}, log);
+  const head = gitIn(b, "rev-parse", "HEAD");
+  write(path.join(ma.from, "shared.md"), "base\nfrom A again\n");
+  runArchive(ma.config, { push: true }, log);
+  return { b, mb, head };
+}
+
+test("archive --help lists --pull", async () => {
+  const help: string[] = [];
+  const code = await archiveCommand.run({ argv: ["--help"], cwd: repo, log: (line) => help.push(line) });
+  assert.equal(code, 0);
+  assert.match(help.join("\n"), /--pull\s+run "git pull --rebase" before planning/);
+});
+
+test("no pull happens without the flag", () => {
+  const { a, b } = twoClones();
+  const m = machine(a, "a");
+  write(path.join(m.from, "from-a.md"), "from A\n");
+  lines = [];
+  assert.equal(runArchive(m.config, { push: true }, log).status, "committed");
+  assert.equal(existsSync(path.join(b, "notes", "from-a.md")), false, "B was not pulled");
+  assert.doesNotMatch(lines.join("\n"), /git pull/);
+});
+
+test("--dry-run --pull says it would pull and does not", () => {
+  const { a, b } = twoClones();
+  const ma = machine(a, "a");
+  const mb = machine(b, "b");
+  write(path.join(ma.from, "from-a.md"), "from A\n");
+  runArchive(ma.config, { push: true }, log);
+  write(path.join(mb.from, "local.md"), "local\n");
+
+  lines = [];
+  const result = runArchive(mb.config, { pull: true, dryRun: true }, log);
+  assert.equal(result.status, "dry-run");
+  assert.match(lines.join("\n"), /would run git pull --rebase/);
+  assert.doesNotMatch(lines.join("\n"), /✓ pulled/);
+  assert.equal(existsSync(path.join(b, "notes", "from-a.md")), false);
+  assert.equal(gitIn(b, "rev-parse", "HEAD"), gitIn(b, "rev-parse", "origin/main"));
+});
+
+test("--pull says when the repo has no upstream and still commits", () => {
+  const { b } = twoClones();
+  gitIn(b, "branch", "--unset-upstream");
+  const m = machine(b, "b");
+  write(path.join(m.from, "local.md"), "local\n");
+  lines = [];
+  const result = runArchive(m.config, { pull: true }, log);
+  assert.equal(result.status, "committed");
+  assert.match(lines.join("\n"), /no upstream; skipping git pull --rebase/);
+  assert.ok(existsSync(path.join(b, "notes", "local.md")));
+});
+
+test("two clones: --pull brings the other machine's commit in and --push is not rejected", () => {
+  const { bare, a, b } = twoClones();
+  const ma = machine(a, "a");
+  const mb = machine(b, "b");
+  write(path.join(ma.from, "from-a.md"), "from A\n");
+  write(path.join(mb.from, "from-b.md"), "from B\n");
+
+  assert.equal(runArchive(ma.config, { push: true }, log).status, "committed");
+  const commitA = gitIn(a, "rev-parse", "HEAD");
+  assert.equal(existsSync(path.join(b, "notes", "from-a.md")), false, "not present before the pull");
+
+  lines = [];
+  const result = runArchive(mb.config, { pull: true, push: true }, log);
+  assert.equal(result.status, "committed");
+  assert.equal(result.pushed, true);
+  assert.match(lines.join("\n"), /✓ pulled in/);
+  assert.ok(existsSync(path.join(b, "notes", "from-a.md")), "A's file arrived via the pull and survived");
+  assert.ok(existsSync(path.join(b, "notes", "from-b.md")));
+  assert.equal(gitIn(b, "status", "--porcelain"), "");
+  gitIn(b, "merge-base", "--is-ancestor", commitA, "HEAD"); // throws when A's commit was not rebased on
+  assert.equal(gitIn(b, "rev-parse", "HEAD"), gitIn(bare, "rev-parse", "HEAD"), "B pushed to the bare repo");
+  assert.equal(gitIn(bare, "rev-list", "--count", "HEAD"), "3"); // init + A + B
+});
+
+test("--pull refuses uncommitted changes in the target folders and changes nothing", () => {
+  const { b } = twoClones();
+  const m = machine(b, "b");
+  write(path.join(b, "notes", "tracked.md"), "tracked\n");
+  gitIn(b, "add", "notes/tracked.md");
+  gitIn(b, "commit", "-q", "-m", "add tracked");
+  const head = gitIn(b, "rev-parse", "HEAD");
+  write(path.join(b, "notes", "tracked.md"), "changed by hand\n");
+  gitIn(b, "add", "notes/tracked.md"); // staged
+  write(path.join(b, "notes", "by-hand.md"), "untracked\n");
+
+  assert.throws(
+    () => runArchive(m.config, { pull: true }, log),
+    (err: Error) => {
+      assert.ok(err instanceof GitError);
+      assert.match(err.message, /uncommitted changes/);
+      assert.ok(err.message.includes(b), "names the repo");
+      assert.match(err.message, /commit or stash them/);
+      return true;
+    },
+  );
+  assert.equal(gitIn(b, "rev-parse", "HEAD"), head);
+  const status = gitIn(b, "status", "--porcelain");
+  assert.match(status, /M  notes\/tracked\.md/);
+  assert.match(status, /\?\? notes\/by-hand\.md/);
+});
+
+test("--pull ignores uncommitted changes outside the target folders", () => {
+  const { a, b } = twoClones();
+  const ma = machine(a, "a");
+  const mb = machine(b, "b");
+  write(path.join(ma.from, "from-a.md"), "from A\n");
+  runArchive(ma.config, { push: true }, log);
+  write(path.join(b, "scratch.txt"), "work in progress\n");
+  write(path.join(mb.from, "local.md"), "local\n");
+
+  lines = [];
+  const result = runArchive(mb.config, { pull: true }, log);
+  assert.equal(result.status, "committed");
+  assert.ok(existsSync(path.join(b, "notes", "from-a.md")));
+  assert.equal(existsSync(path.join(b, "scratch.txt")), true, "unrelated work is left alone");
+});
+
+test("--pull with mirror mode plans the other machine's file for removal", () => {
+  const { a, b } = twoClones();
+  const ma = machine(a, "a", true);
+  const mb = machine(b, "b", true);
+  write(path.join(ma.from, "from-a.md"), "from A\n");
+  write(path.join(mb.from, "from-b.md"), "from B\n");
+  runArchive(ma.config, { push: true }, log);
+
+  lines = [];
+  const result = runArchive(mb.config, { pull: true }, log);
+  assert.equal(result.status, "committed");
+  assert.ok(result.plans.some((p) => p.remove.includes("notes/from-a.md")));
+  assert.equal(existsSync(path.join(b, "notes", "from-a.md")), false, "mirror removed A's file");
+  assert.match(lines.join("\n"), /"mirror": true removes files that exist only on the other machine/);
+});
+
+test("a rebase conflict is aborted, leaves the repo as it was and exits 3", () => {
+  const { b, mb, head } = conflictSetup();
+  assert.throws(() => runArchive(mb.config, { pull: true }, log), GitError);
+  assert.equal(gitIn(b, "rev-parse", "HEAD"), head);
+  assert.equal(gitIn(b, "status", "--porcelain"), "");
+  assert.equal(existsSync(path.join(b, ".git", "rebase-merge")), false);
+  assert.equal(existsSync(path.join(b, ".git", "rebase-apply")), false);
+});
+
+test("a conflicted --pull exits 3 through the CLI, naming the repo", () => {
+  const { b, mb, head } = conflictSetup();
+  const file = path.join(b, "vefkit.config.json");
+  write(file, JSON.stringify({ archive: { repo: ".", sources: [{ from: mb.from, to: "notes" }], mirror: false } }));
+  const cli = fileURLToPath(new URL("../src/cli.js", import.meta.url));
+  const result = spawnSync(process.execPath, [cli, "archive", "--pull"], { cwd: b, encoding: "utf8" });
+  assert.equal(result.status, 3, result.stderr);
+  assert.match(result.stderr, /git pull --rebase failed/);
+  assert.match(result.stderr, /Resolve or stash your local changes/);
+  assert.ok(result.stderr.includes(b), "names the repo");
+  assert.equal(gitIn(b, "rev-parse", "HEAD"), head);
+  assert.equal(gitIn(b, "status", "--porcelain", "--", "notes"), "", "no conflict left in the target");
+  assert.equal(existsSync(path.join(b, ".git", "rebase-merge")), false);
+  assert.equal(existsSync(path.join(b, ".git", "rebase-apply")), false);
 });

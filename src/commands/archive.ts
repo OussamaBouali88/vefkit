@@ -17,6 +17,7 @@ Options:
   -n, --dry-run          show what would change, write nothing
   -m, --message <text>   commit message (default: "<area>: sync N files (+a ~m -d)")
       --push             run "git push" after the commit
+      --pull             run "git pull --rebase" before planning (dry run only says so)
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
   -h, --help             show this help
@@ -32,6 +33,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
         "dry-run": { type: "boolean", short: "n" },
         message: { type: "string", short: "m" },
         push: { type: "boolean" },
+        pull: { type: "boolean" },
         config: { type: "string", short: "c" },
         verbose: { type: "boolean", short: "v" },
         help: { type: "boolean", short: "h" },
@@ -51,6 +53,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
       {
         dryRun: values["dry-run"],
         push: values.push,
+        pull: values.pull,
         message: values.message,
         verbose: values.verbose,
         configFile: config.file,

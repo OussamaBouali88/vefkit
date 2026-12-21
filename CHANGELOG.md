@@ -8,6 +8,14 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit archive --pull` runs `git pull --rebase` in the archive repo before
+  planning, so a second machine sees the files the first one pushed. A repo
+  with no upstream is reported and skipped. Uncommitted changes in the target
+  folders or a rebase conflict abort the pull, change nothing and exit `3`
+  with a message naming the repo and what to do; `--dry-run --pull` only says
+  that it would pull. Mirror mode's caveat (a pulled file that is not in this
+  machine's sources is deleted) is documented under "Two machines" in the
+  README (#134).
 - `vefkit doctor --sessions` locates Antigravity, OpenCode, Muse Code, Claude
   Code, Codex, Cursor and Gemini CLI session files without reading their contents.
   Use `--home <folder>` to check a mounted backup. By @okanerturan in #170.

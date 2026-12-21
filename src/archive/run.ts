@@ -2,6 +2,7 @@ import { existsSync, lstatSync } from "node:fs";
 import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
+import { scanClaudePermissions } from "./claude-settings.js";
 import * as git from "./git.js";
 import { printablePath } from "../printable.js";
 import { acquireLock } from "./lock.js";
@@ -149,7 +150,13 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
   const seenRotate = new Set<string>();
   for (const file of secrets) {
     log(`  ${printablePath(file.file)}`);
-    for (const f of file.findings) log(`    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`);
+    for (const f of file.findings) {
+      log(
+        f.entry
+          ? `    ${f.entry}: ${f.description} [${f.rule}]  ${f.preview}`
+          : `    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`,
+      );
+    }
   }
   for (const file of secrets) {
     for (const f of file.findings) {
@@ -343,6 +350,25 @@ function archiveRepo(
   result.secrets = scan.secrets;
   result.allowed = scan.allowed;
   result.unscanned = scan.unscanned;
+
+  // Claude Code saves "Don't ask again" approvals as command strings. The
+  // ordinary scan above applies the secret rules to these JSON files; this
+  // dedicated check also catches approved commands that embed a credential
+  // those rules do not recognise. Each permissions.allow entry is its own unit
+  // and is reported by key path, never by printing the command or credential.
+  for (const plan of plans) {
+    if (plan.missing) continue;
+    for (const group of scanClaudePermissions(plan.source.from)) {
+      const rel = path.join(plan.source.to, group.file);
+      if (isAllowed(rel)) continue;
+      result.secrets.push({
+        rel,
+        file: path.join(plan.source.from, group.file),
+        findings: group.findings,
+      });
+    }
+  }
+
   if (result.allowed.length) {
     log(`! Secret scan skipped for ${plural(result.allowed.length, "file")} (archive.allowSecrets):`);
     printList(log, "!", result.allowed, options.verbose ?? false);

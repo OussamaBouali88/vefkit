@@ -568,6 +568,13 @@ scanned as plain text only, and the file is listed as not fully checked (`scan`
 and `archive` never print "clean" for it). Size counts even when the value
 turns out to be binary, so a large blob cannot slow a run.
 
+Claude Code saves "Don't ask again" approvals as command strings in
+`.claude/settings.local.json` and `.claude/settings.json`. `vefkit archive`
+checks each `permissions.allow` entry on its own: a command that embeds a
+credential is reported by its key path (for example `permissions.allow[0]`),
+with the credential redacted. The approved command is never printed and the
+settings files are only read, never rewritten.
+
 When you cannot edit the file (generated exports, vendor docs full of example
 tokens), list it in `archive.allowSecrets`, with the same pattern syntax as
 `exclude`, relative to the source folder:
@@ -707,6 +714,12 @@ read, and a gzip that is corrupt or over the size cap are not checked, and
 `scan` lists them by name under "Not checked for secrets". A run
 that did not check some file never prints "clean". The exit code is `1` when
 something is found, so it works in scripts.
+
+`vefkit scan` checks `permissions.allow` in the same two Claude settings files
+as its own set of scan units. A finding names the entry key path
+(`permissions.allow[0]`) instead of printing the approved command or its
+credential, and the files are never rewritten. An explicit `-e .claude/` opts
+out; `--as-archive` and `--gitignore` do not hide the check.
 
 `--gitignore` is off by default: a file git would ignore can still hold a live
 secret, so the default looks at it. With the flag, each scanned folder's root

@@ -599,3 +599,80 @@ test("an unreadable .gitignore is reported and not treated as empty", { skip: no
     chmodSync(gitignore, 0o644);
   }
 });
+
+// --- #171: permissions.allow entries in Claude Code settings ---------------
+
+const CLAUDE_FIXTURE = 'Bash(curl -H "Authorization: Bearer EXAMPLEEXAMPLEEXAMPLE" https://example.invalid)';
+
+function writeClaudeSettings(dir: string, allow: unknown, name = "settings.local.json"): void {
+  const file = path.join(dir, ".claude", name);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ permissions: { allow } }));
+}
+
+test("an approved command with an inline credential is reported by key path, not command", async () => {
+  const dir = fixture();
+  writeClaudeSettings(dir, [CLAUDE_FIXTURE]);
+
+  const { code, lines } = await run(dir);
+  const out = lines.join("\n");
+  assert.equal(code, 1);
+  assert.ok(lines.includes("  .claude/settings.local.json"));
+  assert.match(out, /permissions\.allow\[0\]: .*\[claude-permission-allow\]/);
+  assert.ok(!out.includes(CLAUDE_FIXTURE), "the approved command is never printed");
+  assert.ok(!out.includes("EXAMPLEEXAMPLEEXAMPLE"), "the credential is never printed");
+});
+
+test("a clean permissions.allow file exits 0", async () => {
+  const dir = fixture();
+  writeClaudeSettings(dir, ["Bash(git status)", "Read(//tmp/**)"]);
+  const { code, lines } = await run(dir);
+  assert.equal(code, 0);
+  assert.match(lines[0]!, /^✓ Secret scan: clean\./);
+});
+
+test("each permissions.allow entry is its own unit and the entry index is reported", () => {
+  const dir = fixture();
+  writeClaudeSettings(dir, ["Bash(git status)", CLAUDE_FIXTURE, "Bash(echo ok)"]);
+  const found = scanPaths(["."], dir).secrets.find((s) => s.file === path.join(".claude", "settings.local.json"));
+  assert.ok(found);
+  assert.deepEqual(found!.findings.map((f) => f.entry), ["permissions.allow[1]"]);
+});
+
+test(".claude/settings.json is checked too", async () => {
+  const dir = fixture();
+  writeClaudeSettings(dir, [CLAUDE_FIXTURE], "settings.json");
+  assert.equal((await run(dir)).code, 1);
+});
+
+test("environment-variable and placeholder references in permissions.allow are not findings", async () => {
+  const dir = fixture();
+  writeClaudeSettings(dir, [
+    'Bash(curl -H "Authorization: Bearer $GITHUB_TOKEN" https://example.invalid)',
+    'Bash(curl -H "Authorization: Bearer ${TOKEN}" https://example.invalid)',
+    'Bash(curl -H "Authorization: Basic <YOUR_TOKEN>" https://example.invalid)',
+  ]);
+  assert.equal((await run(dir)).code, 0);
+});
+
+test("vefkit-allow inside a permissions.allow entry accepts a known false positive", async () => {
+  const dir = fixture();
+  writeClaudeSettings(dir, [`${CLAUDE_FIXTURE} # vefkit-allow`]);
+  assert.equal((await run(dir)).code, 0);
+});
+
+test("an explicit -e wins, but --as-archive and --gitignore do not hide the check", async () => {
+  const dir = fixture();
+  writeClaudeSettings(dir, [CLAUDE_FIXTURE]);
+  assert.equal((await run(dir, ["-e", ".claude/"])).code, 0);
+  assert.equal((await run(dir, ["--as-archive"])).code, 1);
+  assert.equal((await run(dir, ["--gitignore"])).code, 1);
+});
+
+test("a malformed settings file is left to the ordinary scan and does not crash", async () => {
+  const dir = fixture();
+  const file = path.join(dir, ".claude", "settings.local.json");
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "{ not json");
+  assert.equal((await run(dir)).code, 0);
+});

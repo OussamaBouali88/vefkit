@@ -33,6 +33,11 @@ export interface SecretFinding {
   digest?: string;
   /** official vendor page for revoking or rotating this credential */
   rotate?: string;
+  /**
+   * Key path for a finding in a structured config (e.g. `permissions.allow[0]`).
+   * When set, reports show this instead of a file line number.
+   */
+  entry?: string;
 }
 
 /** Put this marker on a line to accept a known false positive. */
@@ -44,6 +49,11 @@ export const ALLOW_NEXT_LINE_MARKER = "vefkit-allow-next-line";
 // one, while "<!--vefkit-allow-->" is.
 const SAME_LINE_ALLOW = new RegExp(`(?<!\\w-?)${ALLOW_MARKER}(?!-?\\w)`);
 const NEXT_LINE_ALLOW = new RegExp(`(?<!\\w-?)${ALLOW_NEXT_LINE_MARKER}(?!-?\\w)`);
+
+/** True when a single line carries a whole-word `vefkit-allow` marker. */
+export function hasAllowMarker(line: string): boolean {
+  return SAME_LINE_ALLOW.test(line);
+}
 
 export const SECRET_RULES: readonly SecretRule[] = [
   {
@@ -332,7 +342,7 @@ function scanLines(
   // base64 that `base64` wrapped over several lines: decoded as one text, reported on its first line
   const wrapped64 = decode && decode.depth > 0 ? wrappedBase64(lines) : null;
   const skip = (i: number) =>
-    honorMarkers && (SAME_LINE_ALLOW.test(lines[i]!) || (i > 0 && NEXT_LINE_ALLOW.test(lines[i - 1]!)));
+    honorMarkers && (hasAllowMarker(lines[i]!) || (i > 0 && NEXT_LINE_ALLOW.test(lines[i - 1]!)));
   for (let i = 0; i < lines.length; i++) {
     if (skip(i)) continue;
     const line = lines[i]!;

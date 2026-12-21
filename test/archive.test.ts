@@ -1204,3 +1204,54 @@ test("--push with push.autoSetupRemote succeeds without an upstream set by hand"
   git("config", "push.autoSetupRemote", "true");
   assert.doesNotThrow(() => runArchive(config, { push: true }, log));
 });
+
+// --- #171: approved Claude commands are checked before the archive commits --
+
+test("an approved command with an inline credential blocks the archive by key path", () => {
+  write(
+    path.join(sessions, ".claude", "settings.local.json"),
+    JSON.stringify({
+      permissions: {
+        allow: ['Bash(curl -H "Authorization: Bearer EXAMPLEEXAMPLEEXAMPLE" https://example.invalid)'],
+      },
+    }),
+  );
+
+  lines = [];
+  const result = runArchive(config, { dryRun: true }, log);
+  const out = lines.join("\n");
+  assert.equal(result.status, "blocked");
+  assert.match(out, /permissions\.allow\[0\]: .*\[claude-permission-allow\]/);
+  assert.ok(out.includes("claude-sessions/.claude/settings.local.json"));
+  assert.ok(!out.includes("EXAMPLEEXAMPLEEXAMPLE"), "the credential is never printed");
+  assert.ok(!out.includes("Authorization: Bearer"), "the approved command is never printed");
+});
+
+test("a clean Claude settings file does not block the archive", () => {
+  write(
+    path.join(sessions, ".claude", "settings.json"),
+    JSON.stringify({ permissions: { allow: ["Bash(git status)"] } }),
+  );
+
+  lines = [];
+  assert.equal(runArchive(config, { dryRun: true }, log).status, "dry-run");
+});
+
+test("environment-variable references and vefkit-allow entries do not block the archive", () => {
+  write(
+    path.join(sessions, ".claude", "settings.local.json"),
+    JSON.stringify({
+      permissions: {
+        allow: [
+          'Bash(curl -H "Authorization: Bearer $GITHUB_TOKEN" https://example.invalid)',
+          'Bash(curl -H "Authorization: Bearer ${TOKEN}" https://example.invalid)',
+          'Bash(curl -H "Authorization: Basic <YOUR_TOKEN>" https://example.invalid)',
+          'Bash(curl -H "Authorization: Bearer EXAMPLEEXAMPLEEXAMPLE" https://example.invalid) # vefkit-allow',
+        ],
+      },
+    }),
+  );
+
+  lines = [];
+  assert.equal(runArchive(config, { dryRun: true }, log).status, "dry-run");
+});

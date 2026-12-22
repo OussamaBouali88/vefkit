@@ -181,6 +181,10 @@ test("loads vefkit.config.json and .mjs from disk", async () => {
   writeFileSync(mjs, `export default { archive: { sources: [{ from: "a", to: "b" }], mirror: false } };`);
   assert.equal((await loadConfig(dir, "custom.mjs")).archive?.mirror, false);
 
+  // a UTF-8 BOM (Notepad, PowerShell) is not a syntax error
+  writeFileSync(path.join(dir, "bom.json"), "\uFEFF" + JSON.stringify({ archive: { sources: [{ from: "in", to: "bom" }] } }));
+  assert.equal((await loadConfig(dir, "bom.json")).archive?.sources[0]?.to, "bom");
+
   writeFileSync(path.join(dir, "broken.json"), "{ nope");
   await assert.rejects(loadConfig(dir, "broken.json"), /not valid JSON/);
 });

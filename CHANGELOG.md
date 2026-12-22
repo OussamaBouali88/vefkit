@@ -96,6 +96,8 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Fixed
 
+- A `vefkit.config.json` saved as UTF-8 with a BOM (Windows Notepad, PowerShell
+  redirects) loads instead of failing with "is not valid JSON".
 - Unknown keys in `archive` and `archive.sources[]` are now a config error with
   a `did you mean` hint, instead of being silently ignored.
 

@@ -284,7 +284,8 @@ export async function loadConfig(cwd: string, explicit?: string): Promise<Vefkit
   let raw: unknown;
   if (file.endsWith(".json")) {
     try {
-      raw = JSON.parse(readFileSync(file, "utf8"));
+      // Windows editors and PowerShell redirects save UTF-8 with a BOM; JSON.parse rejects it.
+      raw = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
     } catch (err) {
       throw new ConfigError(`${file} is not valid JSON: ${(err as Error).message}`);
     }

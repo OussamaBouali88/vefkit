@@ -1,7 +1,9 @@
 # Recipes
 
-Copy-paste setups that run `vefkit archive` for you. They assume the archive
-repo is `~/archive`; change that one path if yours is elsewhere.
+Copy-paste setups that run `vefkit archive` for you: [every day](#run-every-day)
+or [after every Claude Code session](#run-after-every-claude-code-session).
+They assume the archive repo is `~/archive`; change that one path if yours is
+elsewhere.
 
 ## Run every day
 
@@ -150,3 +152,67 @@ To find out without reading the log:
 - **systemd** marks the unit as failed: `systemctl --user --failed` lists it.
 - **cron and launchd**: add `|| your-command` at the end of the command line,
   after the redirect. It runs when `vefkit` exits with anything but `0`.
+
+## Run after every Claude Code session
+
+Claude Code runs [hooks](https://code.claude.com/docs/en/hooks) at fixed
+points of a session. A `SessionEnd` hook can run `vefkit archive` each time a
+session ends, so the archive is up to date without anyone remembering it.
+
+Add this to `~/.claude/settings.json` (all your projects) or to a project's
+`.claude/settings.json`. If the file already has a `hooks` object, add the
+`SessionEnd` entry to it.
+
+<!-- recipe:claude-code -->
+```json
+{
+  "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "(cd \"$HOME/archive\" && vefkit archive --quiet >> \"$HOME/.vefkit-archive.log\" 2>&1) > /dev/null 2>&1 &"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+After the next session ends, `~/.vefkit-archive.log` has a new line:
+
+```text
+✓ commit 747df40  notes: sync 1 file (+1 ~0 -0)
+```
+
+To look before anything is committed, use `vefkit archive --dry-run` in place
+of `vefkit archive --quiet` for a few sessions. The log then lists what would
+change and nothing is written.
+
+Why the command looks like this:
+
+- **`( … ) > /dev/null 2>&1 &`** starts the archive in the background. Claude
+  Code gives a session-end hook very little time (1.5 seconds by default,
+  according to the hooks reference) and stops it after that. In our run a
+  command that took four seconds was cut off, and the same command started in
+  the background finished.
+- **No `--push`.** A push sends your files to another machine with nobody
+  watching, and a `git push` that asks for a password would wait forever in
+  the background. Add `--push` yourself once the remote is private and git can
+  push without asking; it uses the credentials git already has, and the
+  recipe stores none.
+- **If the log says `vefkit: command not found`**, replace `vefkit` with the
+  full path that `command -v vefkit` prints.
+
+When the secret scan blocks a run, the session ends as usual: a `SessionEnd`
+hook cannot stop or fail a session. Nothing is copied or committed, and the
+report (file, line and rule, never the value) is in `~/.vefkit-archive.log`.
+Every later run is blocked too until the source file is fixed.
+
+To switch it off, delete the `SessionEnd` entry from the settings file.
+
+Run on macOS 26.2 with Claude Code 2.1.354, in non-interactive sessions
+(`claude -p`) with the hook in a project's `.claude/settings.json`: a clean
+run, a dry run, and a run blocked by a fake token.

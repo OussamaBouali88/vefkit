@@ -34,3 +34,15 @@ test("recipes name no personal path, store no token and run in the archive repo"
   assert.match(page, /exits with code `1`/);
   assert.match(readFileSync("README.md", "utf8"), /\]\(docs\/recipes\.md\)/);
 });
+
+test("the Claude Code recipe is valid settings JSON with one background SessionEnd command and no push", () => {
+  const settings = JSON.parse(block("claude-code")) as { hooks: Record<string, { hooks: { type: string; command: string }[] }[]> };
+  assert.deepEqual(Object.keys(settings.hooks), ["SessionEnd"]);
+  const [entry] = settings.hooks.SessionEnd![0]!.hooks;
+  assert.equal(settings.hooks.SessionEnd!.length, 1);
+  assert.equal(entry!.type, "command");
+  assert.equal(entry!.command, '(cd "$HOME/archive" && vefkit archive --quiet >> "$HOME/.vefkit-archive.log" 2>&1) > /dev/null 2>&1 &');
+  assert.doesNotMatch(entry!.command, /--push/);
+  assert.match(page, /https:\/\/code\.claude\.com\/docs\/en\/hooks/);
+  assert.match(page, /To switch it off, delete the `SessionEnd` entry/);
+});

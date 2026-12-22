@@ -11,6 +11,9 @@ release notes can credit its author.
 
 ### Added
 
+- `docs/recipes.md`: a Claude Code `SessionEnd` hook that runs `vefkit archive`
+  after every session, with a dry-run variant and what a blocked scan looks
+  like (#106).
 - `docs/recipes.md`: daily runs with cron, launchd and a systemd user timer,
   and what a blocked secret scan looks like in an unattended run. A workflow
   installs each recipe on Ubuntu and macOS runners and waits for the scheduler

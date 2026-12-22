@@ -21,6 +21,14 @@ npm run build     # emits dist/
 node dist/cli.js --help
 ```
 
+### Develop in a Codespace
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/VefkHQ/vefkit)
+
+The repository has a dev container (`.devcontainer/devcontainer.json`): the
+official Node 22 image, with git, and `npm ci` run for you. Open a Codespace,
+wait for the setup to finish, then run `npm test`.
+
 After a build, `sh scripts/quickstart-smoke.sh` packs the package, installs the
 tarball into a temporary folder and follows the README quickstart with it. CI
 runs the same script; it does not touch your home directory or git config.

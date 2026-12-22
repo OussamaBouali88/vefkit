@@ -28,3 +28,12 @@ test("only the welcome workflow uses pull_request_target", () => {
     if (name !== "welcome.yml") assert.doesNotMatch(text, /^\s*pull_request_target:/m, name);
   }
 });
+
+test("the dev container is the official Node 22 image with npm ci, and is not published", () => {
+  const container = JSON.parse(readFileSync(".devcontainer/devcontainer.json", "utf8")) as Record<string, unknown>;
+  assert.deepEqual(Object.keys(container).sort(), ["image", "name", "postCreateCommand"]);
+  assert.match(String(container.image), /^mcr\.microsoft\.com\/devcontainers\/javascript-node:22(-[a-z]+)?$/);
+  assert.equal(container.postCreateCommand, "npm ci");
+  const { files } = JSON.parse(readFileSync("package.json", "utf8")) as { files: string[] };
+  assert.ok(!files.some((entry) => entry.startsWith(".devcontainer")));
+});

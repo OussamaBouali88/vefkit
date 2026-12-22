@@ -167,6 +167,9 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- A dev container (`.devcontainer/devcontainer.json`, official Node 22 image,
+  `npm ci` on create) and a "Develop in a Codespace" note in CONTRIBUTING.md
+  (#60).
 - A first issue and a first pull request each get one short welcome comment
   (`.github/workflows/welcome.yml`, `actions/first-interaction` pinned to a
   commit) (#59).

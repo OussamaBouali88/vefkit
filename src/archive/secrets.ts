@@ -133,6 +133,23 @@ export const SECRET_RULES: readonly SecretRule[] = [
     regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
   },
   {
+    // `curl -u user:password` and `--user user:password`. A lone user name
+    // (curl prompts) and shell variables are not findings. The gap between
+    // "curl" and the flag is bounded so a long line stays linear.
+    id: "curl-user-password",
+    description: "Password in a curl command",
+    regex: /\bcurl\b[^\n]{0,300}?\s(?:-u|--user)[\s=]+\\?["']?[^\s:"'$\\]{1,64}:([^\s"'$\\]{4,})/g,
+    group: 1,
+  },
+  {
+    // An HTTP header as a command, a log or a JSON string writes it; the
+    // character set is the one RFC 6750 gives a bearer token.
+    id: "bearer-token",
+    description: "Bearer token in an Authorization header",
+    regex: /\bAuthorization\\?["']?\s*[:=]\s*\\?["']?Bearer\s+([A-Za-z0-9._~+/=-]{20,})/gi,
+    group: 1,
+  },
+  {
     id: "url-credentials",
     description: "Password inside a URL",
     regex: /\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s:/@'"]+:([^\s:/@'"]{6,})@[^\s/'"]+/gi,

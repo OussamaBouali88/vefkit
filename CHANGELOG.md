@@ -8,6 +8,11 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- Secret rules `curl-user-password` (`curl -u user:password`, `--user
+  user:password`) and `bearer-token` (`Authorization: Bearer <token>`, also
+  inside a JSON string). A lone user name, shell variables and placeholders are
+  not findings, and a token that has its own rule is reported once, by that
+  rule (#129).
 - Secret rule `aws-secret-key`: an AWS secret access key (40 characters) is
   reported when the line names it (`aws_secret_access_key`,
   `AWS_SECRET_ACCESS_KEY`, `SecretAccessKey`, `secret_access_key`), quoted or

@@ -37,6 +37,8 @@ function buildSamples(): Record<string, Sample> {
   const urlPassword = rep(MIXED, 16);
   const genericValue = rep(MIXED, 24);
   const discordToken = rep(MIXED + "_-", 68);
+  const curlPassword = rep(MIXED, 18);
+  const bearer = rep(MIXED + "._~", 40);
   const awsSecret = rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40);
   const raw: Record<string, { text: string; secret?: string }> = {
     "private-key": { text: `-----BEGIN ${"RSA"} PRIVATE KEY-----` },
@@ -60,6 +62,8 @@ function buildSamples(): Record<string, Sample> {
       text: "https://" + "discord.com" + "/api/webhooks/" + "123456789012345678/" + discordToken,
       secret: discordToken,
     },
+    "curl-user-password": { text: "curl -u " + "admin:" + curlPassword + " https://api.internal/v1", secret: curlPassword },
+    "bearer-token": { text: "Authorization: " + "Bearer " + bearer, secret: bearer },
     jwt: { text: "eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30) },
     "url-credentials": {
       text: "postgres" + "://" + "admin:" + urlPassword + "@" + "db.internal:5432/app",

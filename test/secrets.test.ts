@@ -23,6 +23,8 @@ const samples: Record<string, string> = {
   "telegram-bot-token": "123456789" + ":" + rep(MIXED + "_-", 35),
   "discord-webhook":
     "https://" + "discord.com" + "/api/webhooks/" + "123456789012345678/" + rep(MIXED + "_-", 68),
+  "curl-user-password": "curl -u " + "admin:" + rep(MIXED, 18) + " https://api.internal/v1/jobs",
+  "bearer-token": "Authorization: " + "Bearer " + rep(MIXED + "._~", 40),
   jwt: "eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30),
 };
 
@@ -187,7 +189,16 @@ test("UTF-8 BOM, UTF-16 with a BOM and lone CR give the same findings", () => {
 });
 
 test("no rule backtracks badly on long adversarial input", () => {
-  const inputs = [rep("ab-", 60000), rep("secret-", 30000), rep("a", 180000), rep("x://", 30000)];
+  const inputs = [
+    rep("ab-", 60000),
+    rep("secret-", 30000),
+    rep("a", 180000),
+    rep("x://", 30000),
+    rep("curl -u ", 30000),
+    rep("curl a:", 30000),
+    rep("Authorization: Bearer ", 10000),
+    rep("secret_access_key=", 10000),
+  ];
   for (const text of inputs) {
     for (const rule of SECRET_RULES) {
       const start = performance.now();
@@ -338,4 +349,46 @@ test("aws-secret-key: found next to its name in credentials, env and JSON form, 
   // a credentials block: both halves are reported, each by its own rule
   const block = ["[default]", `aws_access_key_id = ${samples["aws-access-key"]!}`, `aws_secret_access_key = ${value}`].join("\n");
   assert.deepEqual(scanText(block).map((f) => [f.rule, f.line]), [["aws-access-key", 2], ["aws-secret-key", 3]]);
+});
+
+test("curl-user-password and bearer-token: values are found, prompts, variables and placeholders are not", () => {
+  const password = rep(MIXED, 18);
+  const token = rep(MIXED + "._~", 40);
+  const found: [string, string, string][] = [
+    [`curl -u admin:${password} https://api.internal/v1/jobs`, "curl-user-password", password],
+    [`curl -sS --user "admin:${password}" https://api.internal`, "curl-user-password", password],
+    [`curl --user=admin:${password} https://api.internal`, "curl-user-password", password],
+    [`{"command":"curl -s -u \\"deploy:${password}\\" https://api.internal"}`, "curl-user-password", password],
+    [`curl -H "Authorization: Bearer ${token}" https://api.internal`, "bearer-token", token],
+    [`{"type":"tool_use","input":{"command":"curl -H \\"Authorization: Bearer ${token}\\" https://api.internal"}}`, "bearer-token", token],
+    [`{"headers": {"Authorization": "Bearer ${token}"}}`, "bearer-token", token],
+    [`authorization: bearer ${token}`, "bearer-token", token],
+  ];
+  for (const [line, rule, secret] of found) {
+    const findings = scanText(line);
+    assert.deepEqual(findings.map((f) => f.rule), [rule], line);
+    assert.equal(findings[0]!.preview, `${secret.slice(0, 4)}******** (${secret.length} chars)`, line);
+  }
+  const clean = [
+    `curl -u admin https://api.internal/v1/jobs`,
+    `curl -u "$USER:$PASS" https://api.internal`,
+    `curl -u \${USER}:\${TOKEN} https://api.internal`,
+    `curl -u admin:$PASSWORD https://api.internal`,
+    `curl -u admin:<password> https://api.internal`,
+    `curl --upload-file notes:${password} https://api.internal`,
+    `grep -u admin:${password} file`,
+    `curl -H "Authorization: Bearer $TOKEN" https://api.internal`,
+    `curl -H "Authorization: Bearer \${API_TOKEN}" https://api.internal`,
+    `Authorization: Bearer <token>`,
+    `Authorization: Bearer YOUR_TOKEN`,
+    `Authorization: Bearer your_api_token_goes_here_please`,
+    `The Bearer ${token} scheme is described in RFC 6750`,
+    `Authorization: Basic ${rep(MIXED, 30)}`,
+  ];
+  for (const line of clean) assert.deepEqual(scanText(line), [], line);
+
+  // a token with its own rule is reported once, by that rule
+  for (const rule of ["github-token", "jwt", "anthropic-key"]) {
+    assert.deepEqual(scanText(`curl -H "Authorization: Bearer ${samples[rule]!}" https://x.test`).map((f) => f.rule), [rule]);
+  }
 });

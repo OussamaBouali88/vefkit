@@ -8,6 +8,9 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- Secret rule `openrouter-key`: `sk-or-v1-` followed by 64 lowercase
+  hexadecimal characters, the format the OpenRouter authentication reference
+  gives (#98).
 - Secret rules `curl-user-password` (`curl -u user:password`, `--user
   user:password`) and `bearer-token` (`Authorization: Bearer <token>`, also
   inside a JSON string). A lone user name, shell variables and placeholders are

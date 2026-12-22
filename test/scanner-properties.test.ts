@@ -62,6 +62,7 @@ function buildSamples(): Record<string, Sample> {
       text: "https://" + "discord.com" + "/api/webhooks/" + "123456789012345678/" + discordToken,
       secret: discordToken,
     },
+    "openrouter-key": { text: "sk-" + "or-v1-" + rep("0a1b2c3d4e5f6789", 64) },
     "curl-user-password": { text: "curl -u " + "admin:" + curlPassword + " https://api.internal/v1", secret: curlPassword },
     "bearer-token": { text: "Authorization: " + "Bearer " + bearer, secret: bearer },
     jwt: { text: "eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30) },

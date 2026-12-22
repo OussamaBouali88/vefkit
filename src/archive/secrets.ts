@@ -133,6 +133,13 @@ export const SECRET_RULES: readonly SecretRule[] = [
     regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
   },
   {
+    // "sk-or-v1-" and 64 lowercase hex characters: https://openrouter.ai/docs/api/reference/authentication
+    id: "openrouter-key",
+    description: "OpenRouter API key",
+    regex: /\bsk-or-v1-[0-9a-f]{64}\b/g,
+    rotate: "https://openrouter.ai/settings/keys",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.

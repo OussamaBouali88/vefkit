@@ -114,6 +114,9 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Security
 
+- git treats every archive path literally. A `sources[].to` such as `p*` or
+  `:(top)` was read as a git pathspec, so `vefkit archive` could stage and
+  commit files outside the configured target folders.
 - A file that looks binary is no longer exempt from the secret rules. One NUL
   byte, or UTF-16 text without a BOM, used to make `vefkit scan` report the
   file as clean and let `vefkit archive` commit it with only a notice. The

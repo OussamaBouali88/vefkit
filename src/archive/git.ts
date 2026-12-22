@@ -8,7 +8,11 @@ export class GitError extends Error {
 
 function git(cwd: string, args: string[]): string {
   try {
-    return execFileSync("git", ["-c", "core.quotepath=false", ...args], {
+    // Paths come from the config and the file system, never from a person
+    // typing a pathspec: `*`, `?`, `[` and a leading `:` are part of the name.
+    // Without this, a target called `p*` or `:(top)` would stage and commit
+    // files outside the configured folders.
+    return execFileSync("git", ["--literal-pathspecs", "-c", "core.quotepath=false", ...args], {
       cwd,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
@@ -102,7 +106,7 @@ export function firstAdded(repo: string, targets: string[]): Map<string, number>
   const fields = git(repo, [
     "log", "--topo-order", "--no-show-signature", "--no-notes", "--relative",
     "--diff-filter=A", "--no-renames", "--format=%x00%at", "--name-only", "-z",
-    "--", ...targets.map((t) => ":(literal)" + t),
+    "--", ...targets,
   ]).split("\0");
   let time = 0;
   for (let i = 0; i < fields.length - 1; i++) {
@@ -151,7 +155,7 @@ export function stage(repo: string, paths: readonly string[]): StagedChange[] {
 /** The bytes git would commit for a staged path (`git show :path`, from the index, not the working tree). */
 export function stagedBytes(repo: string, rel: string): Buffer {
   try {
-    return execFileSync("git", ["-c", "core.quotepath=false", "show", `:${rel}`], {
+    return execFileSync("git", ["-c", "core.quotepath=false", "show", `:0:${rel}`], {
       cwd: repo,
       stdio: ["ignore", "pipe", "pipe"],
       maxBuffer: 64 * 1024 * 1024,

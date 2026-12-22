@@ -388,6 +388,25 @@ test("only the configured targets are committed", () => {
   assert.equal(git("status", "--porcelain"), "?? unrelated.txt");
 });
 
+test(
+  "a target name with pathspec characters is a plain folder name: nothing outside it is staged",
+  { skip: process.platform === "win32" ? "these names are not valid on Windows" : false },
+  () => {
+    write(path.join(repo, "private-drafts", "draft.md"), "not part of the archive\n");
+    write(path.join(repo, "root-note.md"), "not part of the archive\n");
+    for (const to of ["p*", ":(top)", ":!notes", "[a-z]*"]) {
+      const cfg = parseArchiveConfig({ repo, sources: [{ from: notes, to }] }, root);
+      write(path.join(notes, "plan.md"), `plan for ${to}\n`);
+      const result = runArchive(cfg, { index: true }, log);
+      assert.equal(result.status, "committed", to);
+      const committed = git("-c", "core.quotepath=false", "show", "--name-only", "--format=", "HEAD").split("\n");
+      assert.ok(committed.includes(`${to}/plan.md`), to);
+      assert.deepEqual(committed.filter((f) => !f.startsWith(`${to}/`) && f !== "INDEX.md"), [], to);
+    }
+    assert.match(git("status", "--porcelain"), /\?\? private-drafts\/\n\?\? root-note\.md/);
+  },
+);
+
 test("custom message, symlinks skipped, non-ASCII names survive", () => {
   write(path.join(notes, "görüşme notları.md"), "toplantı\n");
   symlinkSync(path.join(root, "claude-exports"), path.join(notes, "link"));

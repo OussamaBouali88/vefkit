@@ -8,6 +8,13 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit lint` checks the files that steer coding agents: `CLAUDE.md`,
+  `CLAUDE.local.md`, `AGENTS.md`, every `SKILL.md`, every `.mcp.json` and the
+  settings and Markdown files below a `.claude` folder. It reports file, line,
+  rule and message as text or as one JSON document (`--format json`), exits `1`
+  on an error finding or above `--max-warnings <n>`, and reads an optional
+  `lint.rules` config to switch a rule off or change its severity. The first
+  rule, `no-secrets`, applies the archive secret rules to these files (#12).
 - README section "Keep your archive private": a short checklist to go through
   before the first push, linked from the quickstart (#105).
   By @ozgurdayanir in #183.

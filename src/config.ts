@@ -3,6 +3,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { findProtectedReinclude, isProtectedPath, parseSize } from "./archive/exclude.js";
+import { LINT_RULES } from "./lint/rules/index.js";
+import type { LintConfig, RuleSetting } from "./lint/types.js";
 
 export const CONFIG_FILENAMES = ["vefkit.config.json", "vefkit.config.mjs", "vefkit.config.js"] as const;
 
@@ -43,6 +45,7 @@ export interface VefkitConfig {
   /** absolute path of the config file */
   file: string;
   archive?: ArchiveConfig;
+  lint?: LintConfig;
 }
 
 export function expandHome(p: string, home: string = homedir()): string {
@@ -244,12 +247,45 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
   };
 }
 
+const LINT_KEYS = ["rules"];
+
+/**
+ * `lint.rules` maps a rule id to "off", "warning" or "error", or to
+ * `[severity, { ...options }]` for a rule that takes options.
+ */
+export function parseLintConfig(raw: unknown): LintConfig {
+  if (!isRecord(raw)) throw new ConfigError(`"lint" must be an object`);
+  rejectUnknownKeys(raw, LINT_KEYS, "lint");
+  const rules: Record<string, RuleSetting> = {};
+  if (raw.rules === undefined) return { rules };
+  if (!isRecord(raw.rules)) throw new ConfigError(`lint.rules must be an object of rule id to "off", "warning" or "error"`);
+  const known = LINT_RULES.map((rule) => rule.id);
+  for (const [id, value] of Object.entries(raw.rules)) {
+    if (!known.includes(id)) {
+      const suggestion = closestKey(id, known);
+      throw new ConfigError(
+        `lint.rules: "${id}" is not a lint rule${suggestion ? ` (did you mean "${suggestion}"?)` : ""}\n  rules: ${known.join(", ")}`,
+      );
+    }
+    const [severity, options] = Array.isArray(value) ? [value[0], value[1] ?? {}] : [value, {}];
+    if (severity !== "off" && severity !== "warning" && severity !== "error") {
+      throw new ConfigError(`lint.rules["${id}"] must be "off", "warning" or "error", or [severity, { options }]`);
+    }
+    if (!isRecord(options) || (Array.isArray(value) && value.length > 2)) {
+      throw new ConfigError(`lint.rules["${id}"] options must be one object: ["${severity}", { ... }]`);
+    }
+    rules[id] = { severity, options };
+  }
+  return { rules };
+}
+
 export function parseConfig(raw: unknown, file: string, home?: string): VefkitConfig {
   if (!isRecord(raw)) throw new ConfigError(`${path.basename(file)} must contain an object`);
   const config: VefkitConfig = { file };
   if (raw.archive !== undefined) {
     config.archive = parseArchiveConfig(raw.archive, path.dirname(file), home);
   }
+  if (raw.lint !== undefined) config.lint = parseLintConfig(raw.lint);
   return config;
 }
 

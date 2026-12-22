@@ -90,6 +90,24 @@
           "default": true
         }
       }
+    },
+    "lint": {
+      "description": "Settings for \"vefkit lint\".",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "description": "Rule id to \"off\", \"warning\" or \"error\", or to [severity, { options }] for a rule that takes options.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "no-secrets": {
+              "description": "A credential is written in an agent file. Default: error.",
+              "type": ["string", "array"]
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -497,6 +497,87 @@ them, and [the secret scan](#the-secret-scan) does not look for those.
 - Archive only what you would be comfortable keeping: session exports can contain other people's names and emails.
 - If a secret was pushed anyway, rotate it first, then [clean the history](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository). Deleting the file in a new commit is not enough.
 
+## Lint agent files
+
+`vefkit lint` checks the files that steer coding agents and reports file, line,
+rule and message. It writes nothing and needs no config or git repo.
+
+```sh
+vefkit lint                 # the current folder
+vefkit lint packages/api    # one folder
+vefkit lint --format json   # one JSON document for scripts and CI
+```
+
+It reads `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md` at any depth, every
+`SKILL.md`, every `.mcp.json`, and below a `.claude` folder `settings.json`,
+`settings.local.json` and Markdown files. Folders are walked with the noise
+excludes (`.git`, `node_modules`, build output). Symlinks are never followed.
+A file over 1 MB is skipped and listed. A folder with none of these files
+prints `Nothing to lint` and exits `0`.
+
+```text
+CLAUDE.md
+  12:1  error    GitHub token [github-token] ghp_******** (40 chars); remove it from the file and rotate it  no-secrets
+✗ Lint: 1 error, 0 warnings in 1 of 4 files.
+```
+
+| Rule | Default | Checks |
+| --- | --- | --- |
+| `no-secrets` | error | A credential in an agent file, found with the same rules as `vefkit archive`. The value is never printed. |
+
+Exit codes: `0` no error finding, `1` an error finding, or more warnings than
+`--max-warnings <n>` allows, `2` usage or config error.
+
+### Lint configuration
+
+The config file is optional. A `lint` section in `vefkit.config.json` switches
+a rule off or changes its severity:
+
+```json
+{
+  "lint": {
+    "rules": {
+      "no-secrets": "warning"
+    }
+  }
+}
+```
+
+A value is `"off"`, `"warning"` or `"error"`. A rule that takes options is
+written as `["warning", { "option": 1 }]`. An unknown rule id is a config error
+with a `did you mean` hint.
+
+### Lint output
+
+`--format json` prints exactly one JSON document and nothing else:
+
+```json
+{
+  "version": 1,
+  "files": [".mcp.json", "CLAUDE.md"],
+  "findings": [
+    {
+      "file": "CLAUDE.md",
+      "line": 12,
+      "column": 1,
+      "severity": "error",
+      "rule": "no-secrets",
+      "message": "GitHub token [github-token] ghp_******** (40 chars); remove it from the file and rotate it",
+      "fixable": false
+    }
+  ],
+  "skipped": [{ "file": "AGENTS.md", "reason": "larger than 1 MB" }],
+  "errors": 1,
+  "warnings": 0
+}
+```
+
+`files` lists every file that was checked, `/`-separated and relative to the
+folder `vefkit lint` runs in. `line` and `column` are 1-based. `severity` is
+`"error"` or `"warning"`. `fixable` is `true` when the finding has exactly one
+correct repair. `skipped` lists agent files that were found but not read.
+`version` changes only when a key is removed or changes meaning.
+
 ## Commands and options
 
 ```text
@@ -516,6 +597,11 @@ vefkit index [options]   write INDEX.md at the archive root
 vefkit init [folder...] [options]
   -f, --force             overwrite an existing vefkit.config.json
                           Each folder becomes a source archived under its name.
+
+vefkit lint [path...] [options]
+      --format <text|json>  report for people (default) or one JSON document
+      --max-warnings <n>    exit 1 when there are more than n warnings
+  -c, --config <path>       config file (default: ./vefkit.config.json, if present)
 
 vefkit rules [options]
       --format <text|json>  aligned text (default), or JSON with each rule's pattern

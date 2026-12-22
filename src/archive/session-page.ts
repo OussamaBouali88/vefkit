@@ -48,7 +48,7 @@ export class SessionPage {
     if (Number.isFinite(date.getTime())) this.date = date.toISOString();
   }
 
-  append(heading: "User" | "Assistant" | "Tool" | "Tool result", text: string, note = ""): void {
+  append(heading: "User" | "Assistant" | "Tool" | "Tool result" | "Command", text: string, note = ""): void {
     if (!text.trim() && !note) return;
     // Indented code keeps pasted Markdown, including arbitrary fences, inert.
     const body = text ? "    " + text.replace(/\r\n?|\n/g, "\n    ") + "\n\n" : "";

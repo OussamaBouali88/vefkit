@@ -161,6 +161,11 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Fixed
 
+- Claude Code session pages no longer show slash-command wrappers, local
+  command output and background task notices as things the user typed. A slash
+  command is one line under `## Command` (for example `/clear`), the rest is
+  left out, and a session that starts with a command is listed in the index by
+  the first real prompt (#181).
 - The `generic-secret` rule no longer reports a value that points at a secret
   instead of being one: a file path, a URL without credentials, a `${VAR}`
   reference or an upper-case variable name. Keys such as `apiKeyHelper`,

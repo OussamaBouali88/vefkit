@@ -44,7 +44,7 @@ test("the secret rule issue form carries its labels, the warning and the require
   for (const id of ["service", "format", "source", "example", "lookalikes", "confirm"]) assert.ok(form.includes(`id: ${id}\n`), id);
   // every `type:` is one GitHub's form schema knows
   for (const type of form.match(/- type: \w+/g) ?? []) assert.match(type, /- type: (markdown|input|textarea|checkboxes|dropdown)$/);
-  assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /## Adding a secret rule[\s\S]*npm-token[\s\S]*built from pieces/);
+  assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /## Add a secret rule in 15 minutes[\s\S]*npm-token[\s\S]*put together when the test runs/);
 });
 
 test("release notes are grouped by label, without bot accounts, and CHANGELOG states the credit convention", () => {

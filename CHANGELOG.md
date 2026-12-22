@@ -11,6 +11,8 @@ release notes can credit its author.
 
 ### Added
 
+- CONTRIBUTING.md: "Add a secret rule in 15 minutes", a step-by-step
+  walk-through with the lines to copy, linked from the README (#52).
 - `docs/recipes.md`: a Claude Code `SessionEnd` hook that runs `vefkit archive`
   after every session, with a dry-run variant and what a blocked scan looks
   like (#106).
@@ -255,6 +257,8 @@ release notes can credit its author.
 - `vefkit archive` and `vefkit index` recognize their generated Markdown
   after Git checks it out with CRLF line endings. A change of line endings
   alone leaves the files untouched. By @okanerturan in #194.
+- `npm test` passes on a fresh clone again: the test of
+  `scripts/stale-rules.mjs` no longer needs a build first.
 - Claude Code session pages no longer show slash-command wrappers, local
   command output and background task notices as things the user typed. A slash
   command is one line under `## Command` (for example `/clear`), the rest is

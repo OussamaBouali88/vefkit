@@ -1111,6 +1111,8 @@ First-time contributors are welcome, and you will get help in the issue thread.
   [`good first issue`](https://github.com/VefkHQ/vefkit/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee),
   or browse the [roadmap board](https://github.com/orgs/VefkHQ/projects/2).
 - To claim an issue, comment on it and mention the maintainer; you get assigned.
+- The smallest useful change is a new secret rule:
+  [Add a secret rule in 15 minutes](CONTRIBUTING.md#add-a-secret-rule-in-15-minutes).
 - Setup, commit style and the PR flow are in [CONTRIBUTING.md](CONTRIBUTING.md);
   questions go to [Discussions](https://github.com/VefkHQ/vefkit/discussions).
 

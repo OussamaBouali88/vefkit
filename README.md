@@ -491,8 +491,9 @@ vefkit index [options]   write INDEX.md at the archive root
   -n, --dry-run          count entries by area and scan without writing
   -c, --config <path>    config file (default: ./vefkit.config.json)
 
-vefkit init [folder...]  create vefkit.config.json; each folder becomes a source
-                         (archived into a folder named after it)
+vefkit init [folder...] [options]
+  -f, --force             overwrite an existing vefkit.config.json
+                          Each folder becomes a source archived under its name.
 
 vefkit scan [path...] [options]
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
@@ -506,6 +507,9 @@ vefkit doctor [options]  check Node, git, the config, the archive repo and
 vefkit doctor --sessions [--home <folder>]
                          locate session files in the current or a saved home
 ```
+
+If the only config is `vefkit.config.mjs` or `vefkit.config.js`, `init` refuses
+to create a second config even with `--force`.
 
 `vefkit doctor` is the quickest way to find out why a first run fails:
 

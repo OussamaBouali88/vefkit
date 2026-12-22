@@ -8,6 +8,8 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit init --force` overwrites an existing JSON config and leaves
+  JavaScript configs alone. `init` now hints when the folder is not a git repo yet.
 - `vefkit index` writes a browsable `INDEX.md` at the archive root, grouped by
   area with the newest entries first. Use `vefkit archive --index` to include
   it in the same commit as the archived files (#110). By @okanerturan in #175.

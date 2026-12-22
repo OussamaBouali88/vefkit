@@ -157,6 +157,14 @@ test("rejects overlapping targets", () => {
     () => parse({ sources: [{ from: "/a", to: "notes" }, { from: "/b", to: "notes/sub" }] }),
     /overlap/,
   );
+  // "Notes" and "notes" are one folder on macOS and Windows
+  for (const to of ["Notes", "NOTES/sub", "cafe\u0301"]) {
+    assert.throws(
+      () => parse({ sources: [{ from: "/a", to: to.startsWith("cafe") ? "caf\u00e9" : "notes" }, { from: "/b", to }] }),
+      /overlap \(names that differ only in letter case/,
+      to,
+    );
+  }
   // a shared name prefix is not an overlap
   parse({ sources: [{ from: "/a", to: "notes" }, { from: "/b", to: "notes-old" }] });
 });

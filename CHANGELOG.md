@@ -96,6 +96,10 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Fixed
 
+- Two `sources[].to` folders that differ only in letter case or Unicode form
+  (`Notes` and `notes`) are now a config error. On macOS and Windows they are
+  one folder: the commit failed, and with `mirror: true` the next run made each
+  source delete the other's archived files.
 - A `vefkit.config.json` saved as UTF-8 with a BOM (Windows Notepad, PowerShell
   redirects) loads instead of failing with "is not valid JSON".
 - Unknown keys in `archive` and `archive.sources[]` are now a config error with

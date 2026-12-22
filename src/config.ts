@@ -196,12 +196,16 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
 
   for (let i = 0; i < sources.length; i++) {
     for (let j = i + 1; j < sources.length; j++) {
-      const a = sources[i]!.to + "/";
-      const b = sources[j]!.to + "/";
-      if (a.startsWith(b) || b.startsWith(a)) {
-        throw new ConfigError(
-          `archive.sources[${i}].to ("${sources[i]!.to}") and archive.sources[${j}].to ("${sources[j]!.to}") overlap`,
-        );
+      // macOS and Windows file systems fold case and Unicode form, so "Notes"
+      // and "notes" are one folder there and mirror mode would make each
+      // source delete the other's files.
+      const fold = (to: string) => to.normalize("NFC").toLowerCase();
+      const overlap = (x: string, y: string) => (x + "/").startsWith(y + "/") || (y + "/").startsWith(x + "/");
+      const a = sources[i]!.to;
+      const b = sources[j]!.to;
+      if (overlap(fold(a), fold(b))) {
+        const hint = overlap(a, b) ? "" : " (names that differ only in letter case or Unicode form are one folder on macOS and Windows)";
+        throw new ConfigError(`archive.sources[${i}].to ("${a}") and archive.sources[${j}].to ("${b}") overlap${hint}`);
       }
     }
   }

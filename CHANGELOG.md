@@ -167,6 +167,9 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- A first issue and a first pull request each get one short welcome comment
+  (`.github/workflows/welcome.yml`, `actions/first-interaction` pinned to a
+  commit) (#59).
 - A new workflow installs the packed tarball into an empty folder on Debian 12,
   Ubuntu 22.04, Alpine, macOS and Windows (Node 20 to 24) and through `npx`,
   runs `vefkit --version` and a dry run, and fails if the install pulls in any

@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+
+const DIR = ".github/workflows";
+const workflows = readdirSync(DIR)
+  .filter((name) => name.endsWith(".yml"))
+  .map((name) => ({ name, text: readFileSync(path.join(DIR, name), "utf8") }));
+
+test("the welcome workflow has write access, so it never checks out or runs pull request code", () => {
+  const welcome = workflows.find((w) => w.name === "welcome.yml")!.text;
+  assert.match(welcome, /\n {2}pull_request_target:\n {4}types: \[opened\]\n/);
+  assert.match(welcome, /\npermissions: \{\}\n/);
+  assert.match(welcome, /\n {4}permissions:\n {6}issues: write\n {6}pull-requests: write\n {4}steps:/);
+  // exactly one step: the pinned GitHub action. No checkout, no shell.
+  const steps = welcome.slice(welcome.indexOf("    steps:"));
+  assert.deepEqual(steps.match(/^ {6}- /gm)?.length, 1);
+  assert.match(steps, /uses: actions\/first-interaction@[0-9a-f]{40} # v\d+\.\d+\.\d+\n/);
+  assert.doesNotMatch(steps, /actions\/checkout|^\s+(- )?run:/m);
+  // fixed text only: nothing from the event is put into the comment or a command
+  assert.doesNotMatch(steps, /\$\{\{/);
+  assert.doesNotMatch(welcome, /within \d+|hours|days/i, "no promise about response times");
+});
+
+test("only the welcome workflow uses pull_request_target", () => {
+  for (const { name, text } of workflows) {
+    if (name !== "welcome.yml") assert.doesNotMatch(text, /^\s*pull_request_target:/m, name);
+  }
+});

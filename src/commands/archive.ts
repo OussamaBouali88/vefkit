@@ -2,7 +2,9 @@ import { parseArgs } from "node:util";
 import { runArchive } from "../archive/run.js";
 import { ConfigError, loadConfig } from "../config.js";
 import { isStarterSources } from "./init.js";
+import { buildSecretRules } from "../archive/secrets.js";
 import { archiveReport, parseFormat, toJson } from "../output.js";
+import { archiveSarif } from "../sarif.js";
 import type { Command } from "./types.js";
 
 export const archiveCommand: Command = {
@@ -22,8 +24,9 @@ Options:
       --pull             run "git pull --rebase" before planning (dry run only says so)
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
-      --format <text|json>
-                         report for people (default) or one JSON document
+      --format <text|json|sarif>
+                         report for people (default), one JSON document,
+                         or SARIF 2.1.0 for code scanning
   -h, --help             show this help
 
 Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
@@ -49,7 +52,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
       log(this.usage);
       return 0;
     }
-    const format = parseFormat(values.format, ["text", "json"]);
+    const format = parseFormat(values.format, ["text", "json", "sarif"]);
 
     const config = await loadConfig(cwd, values.config);
     if (!config.archive) {
@@ -69,9 +72,10 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
         ...(config.secrets ? { secrets: config.secrets } : {}),
       },
       // JSON mode prints one document: the progress lines are dropped, not mixed in
-      format === "json" ? () => {} : log,
+      format === "text" ? log : () => {},
     );
     if (format === "json") log(toJson(archiveReport(result, config.secrets?.disabledRules)));
+    if (format === "sarif") log(archiveSarif(result, buildSecretRules(config.secrets)));
     return result.status === "blocked" ? 1 : 0;
   },
 };

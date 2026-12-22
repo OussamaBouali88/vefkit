@@ -22,6 +22,7 @@ import {
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
 import { ConfigError, expandHome, loadConfig } from "../config.js";
 import { parseFormat, scanReport, toJson } from "../output.js";
+import { scanSarif } from "../sarif.js";
 import type { Command } from "./types.js";
 
 const MAX_FILE_SIZE = parseSize("10MB");
@@ -344,7 +345,9 @@ Options:
       --as-archive         also skip secret files and transcripts, as archive does
       --gitignore          apply each folder's root .gitignore as extra excludes
   -v, --verbose            list every skipped file
-      --format <text|json> report for people (default) or one JSON document
+      --format <text|json|sarif>
+                           report for people (default), one JSON document,
+                           or SARIF 2.1.0 for code scanning
   -c, --config <path>      apply the "secrets" section of this config file
                            (custom and disabled rules); nothing else is read
   -h, --help               show this help
@@ -369,11 +372,12 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       log(this.usage);
       return 0;
     }
-    const format = parseFormat(values.format, ["text", "json"]);
+    const format = parseFormat(values.format, ["text", "json", "sarif"]);
 
     // A config is read only when it is named: scan stays usable in any folder, with no surprises.
     const secrets = values.config ? (await loadConfig(cwd, values.config)).secrets : undefined;
     const weakened = disabledRulesNotice(secrets);
+    const rules = buildSecretRules(secrets);
     const unsupported: { where: string; pattern: string }[] = [];
     const notices: { where: string; reason: string }[] = [];
     const result = scanPaths(
@@ -388,8 +392,12 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       (where, reason) => {
         notices.push({ where, reason });
       },
-      buildSecretRules(secrets),
+      rules,
     );
+    if (format === "sarif") {
+      log(scanSarif(result, rules));
+      return result.secrets.length ? 1 : 0;
+    }
     if (format === "json") {
       log(toJson(scanReport(result, notices, secrets?.disabledRules)));
       return result.secrets.length ? 1 : 0;

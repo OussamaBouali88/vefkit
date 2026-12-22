@@ -148,7 +148,7 @@ test("scan --format json: clean, findings and unchecked runs are one JSON docume
 test("an unknown --format value is a usage error for archive, scan and the helper", async () => {
   const { repo } = archive();
   const usage = (err: Error & { code?: string }) =>
-    err.code === "ERR_PARSE_ARGS_INVALID_OPTION_VALUE" && /--format must be "text" or "json" \(got "yaml"\)/.test(err.message);
+    err.code === "ERR_PARSE_ARGS_INVALID_OPTION_VALUE" && /--format must be "text", "json" or "sarif" \(got "yaml"\)/.test(err.message);
   await assert.rejects(archiveCommand.run({ argv: ["--format", "yaml"], cwd: repo, log: () => {} }), usage);
   await assert.rejects(scanCommand.run({ argv: ["--format", "yaml"], cwd: repo, log: () => {} }), usage);
   assert.equal(parseFormat(undefined, ["text", "json"]), "text");

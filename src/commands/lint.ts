@@ -4,7 +4,9 @@ import { discover } from "../lint/discover.js";
 import { runRules } from "../lint/engine.js";
 import { formatJson, formatText, totals, type LintReport } from "../lint/report.js";
 import type { LintConfig } from "../lint/types.js";
+import { LINT_RULES } from "../lint/rules/index.js";
 import { parseFormat } from "../output.js";
+import { lintSarif } from "../sarif.js";
 import type { Command } from "./types.js";
 
 function usageError(message: string): Error {
@@ -42,7 +44,9 @@ Rules are switched off or changed under "lint.rules" in vefkit.config.json:
 The config file is optional; ${JS_CONFIG_FILENAMES.join(" and ")} are read only with --config.
 
 Options:
-      --format <text|json>  report for people (default) or one JSON document
+      --format <text|json|sarif>
+                            report for people (default), one JSON document,
+                            or SARIF 2.1.0 for code scanning
       --max-warnings <n>    exit 1 when there are more than n warnings
   -c, --config <path>       config file (default: ./vefkit.config.json, if present)
   -h, --help                show this help
@@ -65,7 +69,7 @@ Exit codes: 0 no errors, 1 an error finding or too many warnings,
       log(this.usage);
       return 0;
     }
-    const format = parseFormat(values.format, ["text", "json"]);
+    const format = parseFormat(values.format, ["text", "json", "sarif"]);
     let maxWarnings = Infinity;
     if (values["max-warnings"] !== undefined) {
       if (!/^\d+$/.test(values["max-warnings"])) {
@@ -89,6 +93,8 @@ Exit codes: 0 no errors, 1 an error finding or too many warnings,
 
     if (format === "json") {
       log(formatJson(report));
+    } else if (format === "sarif") {
+      log(lintSarif(report, LINT_RULES));
     } else if (report.files.length === 0 && report.skipped.length === 0) {
       log("Nothing to lint: no CLAUDE.md, AGENTS.md, SKILL.md, .mcp.json or .claude files here.");
     } else {

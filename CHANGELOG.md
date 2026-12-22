@@ -8,6 +8,11 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `--format sarif` on `vefkit scan`, `vefkit archive` and `vefkit lint` prints
+  a SARIF 2.1.0 document for GitHub code scanning and CI dashboards: one result
+  per finding with rule, level, file and line, a redacted message and a stable
+  `partialFingerprints` value. The output is validated against the SARIF schema
+  in the tests; the README has an upload workflow (#41).
 - Custom secret rules and `disabledRules`: a top-level `secrets` section in the
   config adds your own patterns (`id`, `description`, `pattern`, optional
   `flags: "i"`) and switches built-in rules off. Invalid ids, duplicate ids,

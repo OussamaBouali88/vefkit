@@ -786,6 +786,61 @@ vefkit archive --dry-run --format json | jq '.status'
 Keys are only added in a minor release; removing or renaming one is a breaking
 change. For the lint document see [Lint output](#lint-output).
 
+## SARIF output
+
+`--format sarif` on `vefkit scan`, `vefkit archive` and `vefkit lint` prints
+one [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html)
+document, the format that GitHub code scanning and most CI dashboards read.
+
+```sh
+vefkit scan . --format sarif > vefkit.sarif
+```
+
+- `tool.driver.rules` lists every rule of the run: the secret rules (with
+  your custom ones) for `scan` and `archive`, the lint rules for `lint`.
+- Each finding is one `result` with `ruleId`, a `level` (`error`, or `warning`
+  for lint warnings), a message, the file as a relative URI and the line.
+- The secret value never appears: the message holds the redacted preview only.
+- `partialFingerprints` is derived from the rule, the path and the line, so a
+  second upload of the same finding does not open a second alert.
+- Exit codes are the same as in text mode: `1` when there are findings.
+
+A workflow that uploads the report to GitHub code scanning with
+[`github/codeql-action/upload-sarif`](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/uploading-a-sarif-file-to-github):
+
+```yaml
+name: vefkit
+on: [push, pull_request]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: scan
+        run: npx --yes @vefkhq/vefkit scan . --format sarif > vefkit.sarif
+        continue-on-error: true
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: vefkit.sarif
+          category: vefkit
+      - if: steps.scan.outcome == 'failure'
+        run: exit 1
+```
+
+The output is checked against the SARIF 2.1.0 schema in the test suite. The
+upload step itself has not been run against a live repository yet, so treat
+the workflow as a starting point. Code scanning is free for public
+repositories; a private repository needs
+[GitHub Code Security](https://docs.github.com/en/get-started/learning-about-github/about-github-advanced-security).
+
 ## Commands and options
 
 ```text
@@ -797,8 +852,9 @@ vefkit archive [options]
       --pull             run "git pull --rebase" before planning (dry run only says so)
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
-      --format <text|json>
-                         report for people (default) or one JSON document
+      --format <text|json|sarif>
+                         report for people (default), one JSON document,
+                         or SARIF 2.1.0 for code scanning
 
 vefkit index [options]   write INDEX.md at the archive root
   -n, --dry-run          count entries by area and scan without writing
@@ -809,7 +865,8 @@ vefkit init [folder...] [options]
                           Each folder becomes a source archived under its name.
 
 vefkit lint [path...] [options]
-      --format <text|json>  report for people (default) or one JSON document
+      --format <text|json|sarif>
+                            text (default), one JSON document, or SARIF 2.1.0
       --max-warnings <n>    exit 1 when there are more than n warnings
   -c, --config <path>       config file (default: ./vefkit.config.json, if present)
 
@@ -822,7 +879,8 @@ vefkit scan [path...] [options]
       --gitignore          apply each folder's root .gitignore as excludes
       --as-archive         also skip secret files and transcripts, as archive does
   -v, --verbose            list every skipped file
-      --format <text|json> report for people (default) or one JSON document
+      --format <text|json|sarif>
+                           text (default), one JSON document, or SARIF 2.1.0
   -c, --config <path>      apply the "secrets" section of this config file
 
 vefkit doctor [options]  check Node, git, the config, the archive repo and

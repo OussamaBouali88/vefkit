@@ -25,6 +25,8 @@ export interface ArchiveOptions {
   /** overrides the generated commit message */
   message?: string;
   verbose?: boolean;
+  /** print only the commit line, the pushed line and a blocked run's secret report (for cron and launchd) */
+  quiet?: boolean;
   /** path of the config file, named in messages that tell the user what to edit */
   configFile?: string;
   /** true when the sources are still the ones `vefkit init` wrote */
@@ -192,8 +194,10 @@ function noSourcesMessage(config: ArchiveConfig, options: ArchiveOptions): strin
 export function runArchive(
   config: ArchiveConfig,
   options: ArchiveOptions = {},
-  log: Logger = console.log,
+  /** receives every line that must be seen even with --quiet */
+  report: Logger = console.log,
 ): ArchiveResult {
+  const log: Logger = options.quiet ? () => {} : report;
   // Nothing to archive is a configuration problem: say what to edit, before any git command runs.
   if (config.sources.every(missingSource)) throw new ConfigError(noSourcesMessage(config, options));
 
@@ -254,16 +258,16 @@ export function runArchive(
   if (weakened) log(`! ${weakened}`);
   const named = scanNames(plans, createAllowMatcher(config), rules);
   if (named.length) {
-    log("");
-    log(`✗ Secret scan blocked the commit: ${plural(named.length, "file")} with a secret in the file or folder name.`);
+    report("");
+    report(`✗ Secret scan blocked the commit: ${plural(named.length, "file")} with a secret in the file or folder name.`);
     for (const file of named.slice(0, LIST_LIMIT)) {
-      log(`  ${printable(file.file)}`);
-      for (const f of file.findings) log(`    name: ${f.description} [${f.rule}]  ${f.preview}`);
+      report(`  ${printable(file.file)}`);
+      for (const f of file.findings) report(`    name: ${f.description} [${f.rule}]  ${f.preview}`);
     }
-    if (named.length > LIST_LIMIT) log(`  … ${named.length - LIST_LIMIT} more`);
-    log("");
-    log("  Nothing was copied or committed. Rename the file or folder in the source,");
-    log(`  or add it to "archive.exclude" in your config. Rotate the secret if it is real.`);
+    if (named.length > LIST_LIMIT) report(`  … ${named.length - LIST_LIMIT} more`);
+    report("");
+    report("  Nothing was copied or committed. Rename the file or folder in the source,");
+    report(`  or add it to "archive.exclude" in your config. Rotate the secret if it is real.`);
     result.secrets = named;
     result.status = "blocked";
     return result;
@@ -288,7 +292,7 @@ export function runArchive(
   const preview = result.secrets.length ? undefined : index?.render(true);
   if (preview?.findings.length) result.secrets.push({ rel: INDEX, file: INDEX, findings: preview.findings });
   if (result.secrets.length) {
-    printSecrets(log, result, false);
+    printSecrets(report, result, false);
     result.status = "blocked";
     return result;
   }
@@ -310,7 +314,7 @@ export function runArchive(
     const page = index.render();
     if (page.findings.length) {
       result.secrets.push({ rel: INDEX, file: INDEX, findings: page.findings });
-      printSecrets(log, result, true);
+      printSecrets(report, result, true);
       result.status = "blocked";
       return result;
     }
@@ -333,7 +337,7 @@ export function runArchive(
   }
   if (result.secrets.length) {
     git.unstage(config.repo, targets);
-    printSecrets(log, result, true);
+    printSecrets(report, result, true);
     result.status = "blocked";
     return result;
   }
@@ -345,13 +349,13 @@ export function runArchive(
     const hash = git.commit(config.repo, message, targets, index?.commitTime);
     result.commit = { hash, message };
     result.status = "committed";
-    log(`✓ commit ${hash}  ${message}`);
+    report(`✓ commit ${hash}  ${message}`);
   }
 
   if (options.push) {
     git.push(config.repo);
     result.pushed = true;
-    log("✓ pushed");
+    report("✓ pushed");
   }
   return result;
 }

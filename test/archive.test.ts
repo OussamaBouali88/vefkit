@@ -274,6 +274,27 @@ test("--dry-run writes nothing", () => {
   assert.ok(lines.some((l) => l.includes("3 changes would be committed")));
 });
 
+test("--quiet prints only the commit and push lines, nothing without changes, and the whole report when blocked", () => {
+  const committed = runArchive(config, { quiet: true }, log);
+  assert.equal(committed.status, "committed");
+  assert.deepEqual(lines, [`✓ commit ${committed.commit!.hash}  ${committed.commit!.message}`]);
+
+  lines = [];
+  assert.equal(runArchive(config, { quiet: true }, log).status, "no-changes");
+  assert.deepEqual(lines, []);
+  assert.equal(runArchive(config, { quiet: true, dryRun: true }, log).status, "dry-run");
+  assert.deepEqual(lines, []);
+
+  write(path.join(notes, "deploy.md"), `line one\ntoken: ${FAKE_TOKEN}\n`);
+  const blocked = runArchive(config, { quiet: true }, log);
+  assert.equal(blocked.status, "blocked");
+  const loud: string[] = [];
+  runArchive(config, {}, (line) => loud.push(line));
+  // the secret report is the same text a normal run prints, from the blank line before it to the end
+  assert.deepEqual(lines, loud.slice(loud.findIndex((line) => line.startsWith("✗ Secret scan blocked")) - 1));
+  assert.match(lines.join("\n"), /line 2: GitHub token \[github-token\][\s\S]*Nothing was copied or committed/);
+});
+
 test("a secret blocks the run before anything is copied, and says where it is", () => {
   write(path.join(notes, "deploy.md"), `line one\ntoken: ${FAKE_TOKEN}\n`);
   const result = runArchive(config, {}, log);
@@ -802,6 +823,17 @@ test("archive --help lists --pull", async () => {
   const code = await archiveCommand.run({ argv: ["--help"], cwd: repo, log: (line) => help.push(line) });
   assert.equal(code, 0);
   assert.match(help.join("\n"), /--pull\s+run "git pull --rebase" before planning/);
+});
+
+test("archive --quiet is listed in the help and the README, and refuses --verbose", async () => {
+  const help: string[] = [];
+  await archiveCommand.run({ argv: ["--help"], cwd: repo, log: (line) => help.push(line) });
+  assert.match(help.join("\n"), /-q, --quiet\s+print only the commit and push lines/);
+  assert.match(readFileSync("README.md", "utf8"), /-q, --quiet\s+print only the commit and push lines/);
+  await assert.rejects(
+    archiveCommand.run({ argv: ["--quiet", "--verbose"], cwd: repo, log }),
+    (err: Error) => err instanceof ConfigError && /--quiet cannot be used with --verbose/.test(err.message),
+  );
 });
 
 test("no pull happens without the flag", () => {

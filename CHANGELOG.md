@@ -8,6 +8,10 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit archive --quiet` (`-q`) for cron and launchd: prints only the `✓
+  commit` and `✓ pushed` lines, nothing at all when there are no changes, and
+  the full secret report when a run is blocked. `--quiet` with `--verbose` is a
+  usage error (#2).
 - Source presets: `{ "preset": "claude-code", "to": "claude-code" }` archives
   Claude Code sessions as Markdown from the tool's own projects folder, without
   writing the path by hand. `CLAUDE_CONFIG_DIR` is honoured (empty counts as

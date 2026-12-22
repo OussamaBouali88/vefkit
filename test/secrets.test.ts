@@ -232,3 +232,30 @@ test("a NUL byte or UTF-16 without a BOM does not hide a token from scanFile", (
   assert.equal(scan2(cases[0]!), 2);
   assert.deepEqual(scanFile(Buffer.alloc(4096, 0), 1 << 20), { findings: [], unscanned: "binary" });
 });
+
+test("generic-secret skips paths, URLs, variable references and variable names, and still finds a real value", () => {
+  // the keys of an ordinary agent settings file: none of these values is a secret
+  const references = [
+    `"apiKeyHelper": "/usr/local/bin/fetch-anthropic-key.sh",`,
+    `"env": { "TOKENIZER_PATH": "/opt/models/tokenizer.json" },`,
+    `"token_endpoint": "https://login.microsoftonline.com/common/oauth2/v2.0/token",`,
+    `"private_key_path": "~/.ssh/id_ed25519_deploy",`,
+    `"api_key_env": "ANTHROPIC_API_KEY_PRODUCTION",`,
+    `"tokenUrl": "\${AUTH_BASE}/oauth/token/refresh"`,
+    `secret_file = "./config/secrets.production.yaml"`,
+    `password_file: "../shared/db-password.txt"`,
+    `"secretKeyPath": "C:\\Users\\dev\\keys\\deploy.pem"`,
+    `token_cache = "$HOME/.cache/tool/token.json"`,
+  ];
+  assert.deepEqual(scanText(references.join("\n")), []);
+
+  // the same keys with a realistic fake value are still reported, one per line
+  const fake = "q7Rw2Zx9Lm4Tb6Yc1Vn8Kd3Hs5Jf0Pg";
+  const real = references.map((line) => line.replace(/"[^"]*"(,?| \},)$/, `"${fake}"`));
+  const findings = scanText(real.join("\n"));
+  assert.deepEqual(findings.map((f) => [f.rule, f.line]), real.map((_, i) => ["generic-secret", i + 1]));
+
+  // a URL with a password in it is still found, by the more specific rule
+  const withPassword = scanText(`"token_endpoint": "https://deploy:${fake}@login.example.com/token"`);
+  assert.deepEqual(withPassword.map((f) => f.rule), ["url-credentials"]);
+});

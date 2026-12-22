@@ -161,6 +161,12 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Fixed
 
+- The `generic-secret` rule no longer reports a value that points at a secret
+  instead of being one: a file path, a URL without credentials, a `${VAR}`
+  reference or an upper-case variable name. Keys such as `apiKeyHelper`,
+  `token_endpoint` or `private_key_path` in agent settings files no longer fail
+  `vefkit scan` or block an archive run; a real quoted secret next to the same
+  key is still found (#179).
 - Claude Code session pages leave out the `<system-reminder>` blocks the
   harness injects into user messages (instruction files, memory, environment
   notes). They were archived as user text and became the "First prompt" in

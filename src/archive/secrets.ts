@@ -146,6 +146,23 @@ function looksLikePlaceholder(value: string): boolean {
   return new Set(value).size < 6;
 }
 
+const VARIABLE = /\$\{[^}]*\}|\$[A-Za-z_]\w*/g;
+
+/**
+ * True when a quoted value points at a secret instead of being one: a file
+ * path, a URL without credentials, a `${VAR}` reference or the name of an
+ * environment variable. Agent config files are full of keys such as
+ * `apiKeyHelper` or `token_endpoint` whose values are exactly that.
+ */
+function looksLikeReference(value: string): boolean {
+  if (/^(?:\/|~\/|\.\.?\/|[A-Za-z]:[\\/])/.test(value)) return true;
+  // a password inside a URL is still reported by the url-credentials rule
+  if (/^https?:\/\/[^\s@]+$/i.test(value)) return true;
+  if (/^[A-Z][A-Z0-9_]*$/.test(value)) return true;
+  const rest = value.replace(VARIABLE, "");
+  return rest !== value && /^[\w./:~\\-]*$/.test(rest);
+}
+
 function redact(secret: string): string {
   const head = secret.slice(0, Math.min(4, Math.floor(secret.length / 4)));
   return `${head}${"*".repeat(8)} (${secret.length} chars)`;
@@ -177,7 +194,7 @@ export function scanText(
       rule.regex.lastIndex = 0;
       for (const m of line.matchAll(rule.regex)) {
         const secret = m[rule.group ?? 0] ?? m[0];
-        if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
+        if (rule.group !== undefined && (looksLikePlaceholder(secret) || looksLikeReference(secret))) continue;
         // report each secret once per line, by the most specific rule
         if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) continue;
         seen.add(secret);

@@ -442,7 +442,9 @@ OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, S
 tokens, Twilio API key SIDs, Telegram bot tokens, JWTs, passwords inside
 URLs, and hard-coded
 `api_key = "…"` style assignments. Obvious placeholders (`your_api_key`,
-`<token>`, `xxxx…`) are ignored.
+`<token>`, `xxxx…`) are ignored. So are values of such assignments that point
+at a secret instead of being one: a file path, a URL without credentials, a
+`${VAR}` reference or an upper-case variable name such as `ANTHROPIC_API_KEY`.
 
 When you cannot edit the file (generated exports, vendor docs full of example
 tokens), list it in `archive.allowSecrets`, with the same pattern syntax as

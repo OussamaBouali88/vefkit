@@ -114,6 +114,10 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Security
 
+- `vefkit-allow` and `vefkit-allow-next-line` are ignored in generated session
+  pages and their indexes. Transcript text is written by the agent, tools and
+  fetched pages, so a marker in it could exempt a credential on the same or the
+  next line from the scan. Markers in ordinary notes work as before.
 - git treats every archive path literally. A `sources[].to` such as `p*` or
   `:(top)` was read as a git pathspec, so `vefkit archive` could stage and
   commit files outside the configured target folders.

@@ -309,7 +309,9 @@ export function scanPlan(
       const content = file.content ?? readFileSync(file.src);
       onFile?.(file.rel, content);
       if (allowed) continue;
-      const scan = scanFile(content, maxBytes);
+      // A session page is transcript text: a marker in it was not put there by
+      // the person who owns the archive, so it cannot accept a finding.
+      const scan = scanFile(content, maxBytes, !plan.source.sessions);
       if (scan.unscanned) result.unscanned.push({ rel: file.rel, reason: scan.unscanned });
       if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src ?? file.rel, findings: scan.findings });
     }

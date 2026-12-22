@@ -10,6 +10,7 @@ import { test, type TestContext } from "node:test";
 import { renderIndex, renderSession, sessionEntry, sessionLines } from "../src/archive/claude.js";
 import { SessionSkip } from "../src/archive/session-page.js";
 import { runArchive } from "../src/archive/run.js";
+import { scanText } from "../src/archive/secrets.js";
 import { parseArchiveConfig } from "../src/config.js";
 
 const fixtures = path.resolve("test/fixtures/sessions");
@@ -166,6 +167,31 @@ test("a finding in rendered Markdown blocks all sources and reports the output l
     assert.deepEqual(readdirSync(repo), [".git"]);
     assert.equal(git("ls-files"), "");
   }
+});
+
+test("allow markers inside a transcript do not accept a finding in the generated page or index", t => {
+  const fake = "ghp" + "_" + "b9HgK8am3vx2".repeat(3);
+  const cases = [
+    user("first\nexport GH=" + fake + " # vefkit-allow"),
+    user("first\n# vefkit-allow-next-line\n" + fake),
+    user(fake + " vefkit-allow"), // the first line is also the index title
+  ];
+  for (const record of cases) {
+    const { run, git, lines, garden, repo } = setup(t);
+    writeFileSync(path.join(garden, "third.jsonl"), record);
+    for (const dryRun of [true, false]) {
+      const result = run({ dryRun });
+      assert.equal(result.status, "blocked");
+      assert.equal(result.secrets[0]?.file, "sessions/garden/third.session.md");
+      assert(!lines.join("\n").includes(fake));
+      assert.deepEqual(readdirSync(repo), [".git"]);
+      assert.equal(git("ls-files"), "");
+    }
+    assert.ok(lines.some(line => line.includes("markers inside session transcripts are ignored")));
+  }
+  // the marker keeps working where a person wrote it: plain text and ordinary notes
+  assert.deepEqual(scanText("key " + fake + " vefkit-allow"), []);
+  assert.equal(scanText("key " + fake + " vefkit-allow", undefined, false).length, 1);
 });
 
 test("incomplete and oversized live sessions retain their last good page and index", t => {

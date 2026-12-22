@@ -246,7 +246,9 @@ images, subagents and workflow journals.
 
 The secret scan checks the generated pages and indexes before any copy.
 A finding blocks the run and points to the Markdown line. `allowSecrets`
-does not apply to these outputs. Keep the archive private. Transcripts and
+does not apply to these outputs, and neither do `vefkit-allow` markers found in
+the transcript text: to skip a session, add its file to `archive.exclude`.
+Keep the archive private. Transcripts and
 index titles can still contain sensitive information.
 
 Inputs are read one line at a time, up to 1 GiB per file and 16 MiB per

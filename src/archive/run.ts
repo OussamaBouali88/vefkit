@@ -137,8 +137,10 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
   log(`    - add the file to "archive.exclude" in your config, or`);
   if (!result.plans.some((p) => p.source.sessions)) {
     log(`    - to archive it anyway, add the file to "archive.allowSecrets", or`);
+    log(`    - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.`);
+  } else {
+    log(`    - in an ordinary note, put "vefkit-allow" on a false-positive line; markers inside session transcripts are ignored.`);
   }
-  log(`    - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.`);
 }
 
 /** Builds the default `<area>: <what>` commit message from what was staged. */
@@ -294,7 +296,8 @@ export function runArchive(
   for (const change of staged) {
     if (change.status === "D" || isAllowed(change.path)) continue;
     const file = path.join(config.repo, change.path);
-    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize);
+    const generated = config.sources.some((s) => s.sessions && change.path.startsWith(`${s.to}/`));
+    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize, !generated);
     result.unscanned = result.unscanned.filter((u) => u.rel !== change.path);
     if (scan.unscanned) result.unscanned.push({ rel: change.path, reason: scan.unscanned });
     if (scan.findings.length) result.secrets.push({ rel: change.path, file, findings: scan.findings });

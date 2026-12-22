@@ -158,13 +158,18 @@ export function isBinary(buf: Uint8Array): boolean {
   return false;
 }
 
-export function scanText(text: string, rules: readonly SecretRule[] = SECRET_RULES): SecretFinding[] {
+export function scanText(
+  text: string,
+  rules: readonly SecretRule[] = SECRET_RULES,
+  /** false for text the user did not write by hand, where a marker proves nothing (generated session pages, file names) */
+  honorMarkers = true,
+): SecretFinding[] {
   const findings: SecretFinding[] = [];
   const lines = text.split(/\r\n|\r|\n/);
   let allowNextLine = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    const skipThisLine = allowNextLine || hasSameLineAllow(line);
+    const skipThisLine = honorMarkers && (allowNextLine || hasSameLineAllow(line));
     allowNextLine = line.includes(ALLOW_NEXT_LINE_MARKER);
     if (skipThisLine) continue;
     const seen = new Set<string>();
@@ -210,7 +215,7 @@ export interface FileScan {
  * file that cannot be read (binary, corrupt, or over the size limit once
  * decompressed) is reported as unscanned instead of passing silently.
  */
-export function scanFile(buf: Uint8Array, maxBytes: number): FileScan {
+export function scanFile(buf: Uint8Array, maxBytes: number, honorMarkers = true): FileScan {
   let content = buf;
   if (buf[0] === 0x1f && buf[1] === 0x8b) {
     try {
@@ -225,9 +230,10 @@ export function scanFile(buf: Uint8Array, maxBytes: number): FileScan {
   // text without a BOM back into readable lines. The file still counts as
   // not fully scanned.
   if (text === null) {
-    return { findings: scanText(Buffer.from(content).toString("latin1").replaceAll("\0", "")), unscanned: "binary" };
+    const readable = Buffer.from(content).toString("latin1").replaceAll("\0", "");
+    return { findings: scanText(readable, SECRET_RULES, honorMarkers), unscanned: "binary" };
   }
-  return { findings: scanText(text), unscanned: null };
+  return { findings: scanText(text, SECRET_RULES, honorMarkers), unscanned: null };
 }
 
 export function scanBuffer(buf: Uint8Array): SecretFinding[] {

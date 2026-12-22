@@ -22,6 +22,7 @@ import {
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
 import { ConfigError, expandHome, loadConfig } from "../config.js";
 import { parseFormat, scanReport, toJson } from "../output.js";
+import { printable } from "../printable.js";
 import { scanSarif } from "../sarif.js";
 import type { Command } from "./types.js";
 
@@ -410,7 +411,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       log(`✗ Secret scan: ${plural(total, "finding")} in ${plural(result.secrets.length, "file")}. ${counts}.`);
       const seenRotate = new Set<string>();
       for (const file of result.secrets) {
-        log(`  ${file.file}`);
+        log(`  ${printable(file.file)}`);
         for (const f of file.findings) log(`    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`);
       }
       for (const file of result.secrets) {
@@ -430,19 +431,19 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     // A .gitignore we could not apply is a blind spot, so say so without
     // --verbose and without changing the summary line above.
     for (const { where, reason } of notices) {
-      log(`! ${where} was not applied (${reason}); its patterns were ignored.`);
+      log(`! ${printable(where)} was not applied (${reason}); its patterns were ignored.`);
     }
     if (result.unscanned.length) {
       log(`  Not checked for secrets (listed by name):`);
-      for (const file of result.unscanned) log(`    ${file.file}  (${file.reason})`);
+      for (const file of result.unscanned) log(`    ${printable(file.file)}  (${file.reason})`);
     }
     if (result.skipped.length) {
       log(formatSkippedSummary(result.skipped));
-      if (values.verbose) for (const entry of result.skipped) log(`    - ${entry.rel}  (${entry.reason})`);
+      if (values.verbose) for (const entry of result.skipped) log(`    - ${printable(entry.rel)}  (${entry.reason})`);
     }
     if (values.verbose && unsupported.length) {
       log("  .gitignore patterns not applied (unsupported by vefkit):");
-      for (const { where, pattern } of unsupported) log(`    - ${where}: ${pattern}`);
+      for (const { where, pattern } of unsupported) log(`    - ${printable(where)}: ${printable(pattern)}`);
     }
     if (result.secrets.length) {
       log("");

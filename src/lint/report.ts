@@ -1,3 +1,4 @@
+import { printable } from "../printable.js";
 import type { LintFinding } from "./types.js";
 
 export interface LintReport {
@@ -25,12 +26,12 @@ export function formatText(report: LintReport): string[] {
   for (const finding of report.findings) {
     if (finding.file !== current) {
       current = finding.file;
-      lines.push(current);
+      lines.push(printable(current));
     }
     const where = `${finding.line}:${finding.column}`.padEnd(width);
-    lines.push(`  ${where}  ${finding.severity.padEnd(7)}  ${finding.message}  ${finding.rule}`);
+    lines.push(`  ${where}  ${finding.severity.padEnd(7)}  ${printable(finding.message)}  ${finding.rule}`);
   }
-  for (const entry of report.skipped) lines.push(`! ${entry.rel} was not checked (${entry.reason})`);
+  for (const entry of report.skipped) lines.push(`! ${printable(entry.rel)} was not checked (${entry.reason})`);
   const checked = count(report.files.length, "file");
   if (report.findings.length === 0) {
     lines.push(`✓ Lint: no findings in ${checked}.`);

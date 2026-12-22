@@ -3,6 +3,7 @@ import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
 import * as git from "./git.js";
+import { printable } from "../printable.js";
 import { buildSecretRules, disabledRulesNotice, scanFile, type SecretsConfig } from "./secrets.js";
 import {
   applyPlan,
@@ -58,7 +59,7 @@ function plural(n: number, word: string): string {
 
 function printList(log: Logger, sign: string, items: readonly string[], verbose: boolean): void {
   const shown = verbose ? items : items.slice(0, LIST_LIMIT);
-  for (const item of shown) log(`    ${sign} ${item}`);
+  for (const item of shown) log(`    ${sign} ${printable(item)}`);
   if (items.length > shown.length) log(`    … ${items.length - shown.length} more (use --verbose)`);
 }
 
@@ -104,7 +105,7 @@ function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean)
     printList(log, "-", plan.remove, verbose);
     if (!verbose && plan.skipped.length > 0) log(formatSkippedSummary(plan.skipped));
     if (verbose) {
-      for (const s of plan.skipped) log(`    ! ${plan.source.to}/${s.rel}  (${s.reason})`);
+      for (const s of plan.skipped) log(`    ! ${printable(`${plan.source.to}/${s.rel}`)}  (${s.reason})`);
     }
   }
 }
@@ -116,7 +117,7 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
   log(`✗ Secret scan blocked the commit: ${plural(total, "finding")} in ${plural(secrets.length, "file")}.`);
   const seenRotate = new Set<string>();
   for (const file of secrets) {
-    log(`  ${file.file}`);
+    log(`  ${printable(file.file)}`);
     for (const f of file.findings) log(`    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`);
   }
   for (const file of secrets) {
@@ -256,7 +257,7 @@ export function runArchive(
     log("");
     log(`✗ Secret scan blocked the commit: ${plural(named.length, "file")} with a secret in the file or folder name.`);
     for (const file of named.slice(0, LIST_LIMIT)) {
-      log(`  ${file.file}`);
+      log(`  ${printable(file.file)}`);
       for (const f of file.findings) log(`    name: ${f.description} [${f.rule}]  ${f.preview}`);
     }
     if (named.length > LIST_LIMIT) log(`  … ${named.length - LIST_LIMIT} more`);

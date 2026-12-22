@@ -182,6 +182,12 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Security
 
+- File names are printed on one line with control characters shown as visible
+  escapes (`\n`, `\x1b`, `\u2028` and so on) in the output of `vefkit scan`,
+  `vefkit archive` and `vefkit lint`. A name with a line break or a terminal
+  escape sequence could forge a line such as `✓ Secret scan: clean.` or hide
+  its own finding. Copying is unchanged: the file keeps its real name in the
+  archive (#180).
 - `vefkit archive` checks file and folder names with the secret rules. A token
   in a name (an export called after its key, a pasted URL as a folder) was
   committed and pushed without a finding. Such a run is now blocked before the

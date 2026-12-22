@@ -167,6 +167,8 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- An "Add a secret rule" issue form, and an "Adding a secret rule" section in
+  CONTRIBUTING.md that walks through `npm-token` (#25).
 - A dev container (`.devcontainer/devcontainer.json`, official Node 22 image,
   `npm ci` on create) and a "Develop in a Codespace" note in CONTRIBUTING.md
   (#60).

@@ -37,3 +37,14 @@ test("the dev container is the official Node 22 image with npm ci, and is not pu
   const { files } = JSON.parse(readFileSync("package.json", "utf8")) as { files: string[] };
   assert.ok(!files.some((entry) => entry.startsWith(".devcontainer")));
 });
+
+test("the secret rule issue form carries its labels, the warning and the required fields", () => {
+  const form = readFileSync(".github/ISSUE_TEMPLATE/secret-rule.yml", "utf8");
+  assert.match(form, /^name: Add a secret rule\n/);
+  assert.match(form, /\nlabels: \[enhancement, good first issue\]\n/);
+  assert.match(form, /\*\*Never paste a real token/);
+  for (const id of ["service", "format", "source", "example", "lookalikes", "confirm"]) assert.ok(form.includes(`id: ${id}\n`), id);
+  // every `type:` is one GitHub's form schema knows
+  for (const type of form.match(/- type: \w+/g) ?? []) assert.match(type, /- type: (markdown|input|textarea|checkboxes|dropdown)$/);
+  assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /## Adding a secret rule[\s\S]*npm-token[\s\S]*built from pieces/);
+});

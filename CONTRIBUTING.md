@@ -82,6 +82,30 @@ node /path/to/vefkit/dist/cli.js scan ~/Documents/some-notes   # the scan on its
 - **Pin every GitHub Action to a full commit SHA**, with the version in a trailing
   comment, for example `uses: actions/checkout@<40-character SHA> # v4.4.0`.
 
+## Adding a secret rule
+
+A new rule is the smallest useful change: one entry and one test. To ask for
+one, use the "Add a secret rule" issue form. To write one, take `npm-token` as
+the example:
+
+1. `src/archive/secrets.ts`: add an entry to `SECRET_RULES`, above
+   `generic-secret`. The existing one reads
+   `{ id: "npm-token", description: "npm access token", regex: /\bnpm_[A-Za-z0-9]{36}\b/g, rotate: "<vendor page>" }`.
+   The `g` flag is required; `\b` keeps the match from starting inside a longer
+   word. Take the format from the vendor's own documentation and link it in
+   the pull request.
+2. `test/secrets.test.ts`: add a sample to `samples`, built from pieces at
+   runtime (`"npm" + "_" + rep(MIXED, 36)`), so the file never holds a string
+   that looks like a live token. The loop below the table tests it. Add the
+   same sample to `buildSamples` in `test/scanner-properties.test.ts`.
+3. In the same file, add a look-alike that must not match to the
+   "ignores placeholders and prose" test.
+4. Add the service to the "Detected:" sentence in the README and a line to
+   `CHANGELOG.md`, then run `npm test`.
+
+No real token appears anywhere: not in code, tests, the issue or the pull
+request text.
+
 ## Commit style
 
 `<area>: <what>`, imperative, lower case, no trailing period. The area is the

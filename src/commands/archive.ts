@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { runArchive } from "../archive/run.js";
 import { ConfigError, loadConfig } from "../config.js";
 import { isStarterSources } from "./init.js";
+import { archiveReport, parseFormat, toJson } from "../output.js";
 import type { Command } from "./types.js";
 
 export const archiveCommand: Command = {
@@ -21,6 +22,8 @@ Options:
       --pull             run "git pull --rebase" before planning (dry run only says so)
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
+      --format <text|json>
+                         report for people (default) or one JSON document
   -h, --help             show this help
 
 Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
@@ -38,6 +41,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
         pull: { type: "boolean" },
         config: { type: "string", short: "c" },
         verbose: { type: "boolean", short: "v" },
+        format: { type: "string" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -45,6 +49,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
       log(this.usage);
       return 0;
     }
+    const format = parseFormat(values.format, ["text", "json"]);
 
     const config = await loadConfig(cwd, values.config);
     if (!config.archive) {
@@ -62,8 +67,10 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
         configFile: config.file,
         starterConfig: isStarterSources(config.archive.sources),
       },
-      log,
+      // JSON mode prints one document: the progress lines are dropped, not mixed in
+      format === "json" ? () => {} : log,
     );
+    if (format === "json") log(toJson(archiveReport(result)));
     return result.status === "blocked" ? 1 : 0;
   },
 };

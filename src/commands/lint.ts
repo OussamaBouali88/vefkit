@@ -4,6 +4,7 @@ import { discover } from "../lint/discover.js";
 import { runRules } from "../lint/engine.js";
 import { formatJson, formatText, totals, type LintReport } from "../lint/report.js";
 import type { LintConfig } from "../lint/types.js";
+import { parseFormat } from "../output.js";
 import type { Command } from "./types.js";
 
 function usageError(message: string): Error {
@@ -64,10 +65,7 @@ Exit codes: 0 no errors, 1 an error finding or too many warnings,
       log(this.usage);
       return 0;
     }
-    const format = values.format ?? "text";
-    if (format !== "text" && format !== "json") {
-      throw usageError(`--format must be "text" or "json" (got "${format}")`);
-    }
+    const format = parseFormat(values.format, ["text", "json"]);
     let maxWarnings = Infinity;
     if (values["max-warnings"] !== undefined) {
       if (!/^\d+$/.test(values["max-warnings"])) {

@@ -578,6 +578,92 @@ folder `vefkit lint` runs in. `line` and `column` are 1-based. `severity` is
 correct repair. `skipped` lists agent files that were found but not read.
 `version` changes only when a key is removed or changes meaning.
 
+## JSON output
+
+`vefkit archive --format json` and `vefkit scan --format json` print exactly
+one JSON document on stdout and no progress lines, so the output can go
+straight into `jq` or a script. Errors stay plain text on stderr, and the exit
+codes are the same as in text mode. Previews are redacted: the document never
+holds a secret value. An unknown `--format` value is a usage error (exit `2`).
+
+```sh
+vefkit archive --dry-run --format json | jq '.status'
+```
+
+`vefkit archive --format json`:
+
+```json
+{
+  "status": "blocked",
+  "sources": [
+    {
+      "from": "/Users/you/Documents/notes",
+      "to": "notes",
+      "missing": false,
+      "added": 2,
+      "modified": 1,
+      "removed": 0,
+      "unchanged": 40,
+      "excluded": 3
+    }
+  ],
+  "secrets": [
+    {
+      "file": "/Users/you/Documents/notes/todo.md",
+      "line": 12,
+      "rule": "github-token",
+      "description": "GitHub token",
+      "preview": "ghp_******** (40 chars)",
+      "archivePath": "notes/todo.md"
+    }
+  ],
+  "allowed": [],
+  "unscanned": [{ "file": "notes/logo.png", "reason": "binary" }],
+  "commit": null,
+  "pushed": false
+}
+```
+
+- `status` is `"committed"`, `"no-changes"`, `"dry-run"` or `"blocked"`.
+- `sources` has one entry per configured source, with file counts. `missing`
+  is `true` when the source folder does not exist.
+- `secrets` lists every finding. `file` is the source file to fix and
+  `archivePath` is where it would land in the archive. `line` is 1-based, and
+  `0` when the secret is in a file or folder name (the name is masked).
+- `allowed` lists the files that skipped the scan through `archive.allowSecrets`.
+- `unscanned` lists files archived without a readable scan, with the reason.
+- `commit` is `{ "hash": "…", "message": "…" }` after a commit and `null`
+  otherwise. `pushed` is `true` after a successful `--push`.
+
+`vefkit scan --format json`:
+
+```json
+{
+  "status": "findings",
+  "scanned": 42,
+  "skipped": 3,
+  "secrets": [
+    {
+      "file": "notes/todo.md",
+      "line": 12,
+      "rule": "github-token",
+      "description": "GitHub token",
+      "preview": "ghp_******** (40 chars)"
+    }
+  ],
+  "unscanned": [{ "file": "backup.gz", "reason": "gzip could not be read" }],
+  "notices": []
+}
+```
+
+- `status` is `"clean"`, `"findings"`, or `"unchecked"` when nothing was found
+  but some files could not be checked (listed in `unscanned`).
+- `scanned` and `skipped` are file counts.
+- `notices` holds messages about a `.gitignore` that could not be applied.
+
+Keys are only added in a minor release; removing or renaming one is a breaking
+change. For the lint document see [Lint output](#lint-output).
+
 ## Commands and options
 
 ```text
@@ -589,6 +675,8 @@ vefkit archive [options]
       --pull             run "git pull --rebase" before planning (dry run only says so)
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
+      --format <text|json>
+                         report for people (default) or one JSON document
 
 vefkit index [options]   write INDEX.md at the archive root
   -n, --dry-run          count entries by area and scan without writing
@@ -612,6 +700,7 @@ vefkit scan [path...] [options]
       --gitignore          apply each folder's root .gitignore as excludes
       --as-archive         also skip secret files and transcripts, as archive does
   -v, --verbose            list every skipped file
+      --format <text|json> report for people (default) or one JSON document
 
 vefkit doctor [options]  check Node, git, the config, the archive repo and
                          every source folder; changes nothing

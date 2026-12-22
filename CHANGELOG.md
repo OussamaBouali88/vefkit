@@ -8,6 +8,11 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit archive --format json` and `vefkit scan --format json` print exactly
+  one JSON document on stdout and no progress lines, for scripts and CI.
+  Previews stay redacted, errors stay text on stderr, exit codes are unchanged,
+  and an unknown `--format` value is a usage error. The shapes are documented
+  in the README section "JSON output" (#19).
 - `vefkit lint` checks the files that steer coding agents: `CLAUDE.md`,
   `CLAUDE.local.md`, `AGENTS.md`, every `SKILL.md`, every `.mcp.json` and the
   settings and Markdown files below a `.claude` folder. It reports file, line,

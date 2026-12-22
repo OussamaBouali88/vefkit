@@ -428,7 +428,8 @@ export function scanNames(
       if (findings.length === 0) continue;
       let masked = name;
       for (const rule of SECRET_RULES) masked = masked.replace(rule.regex, "********");
-      out.push({ rel: file.rel, file: masked, findings });
+      // line 0 marks a finding in the name; the masked path stands in for the real one everywhere
+      out.push({ rel: masked, file: masked, findings: findings.map((f) => ({ ...f, line: 0 })) });
     }
   }
   return out;

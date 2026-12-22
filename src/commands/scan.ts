@@ -14,6 +14,7 @@ import { formatSkippedSummary } from "../archive/run.js";
 import { scanFile as scanBytes, type SecretFinding } from "../archive/secrets.js";
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
 import { ConfigError, expandHome } from "../config.js";
+import { parseFormat, scanReport, toJson } from "../output.js";
 import type { Command } from "./types.js";
 
 const MAX_FILE_SIZE = parseSize("10MB");
@@ -334,6 +335,7 @@ Options:
       --as-archive         also skip secret files and transcripts, as archive does
       --gitignore          apply each folder's root .gitignore as extra excludes
   -v, --verbose            list every skipped file
+      --format <text|json> report for people (default) or one JSON document
   -h, --help               show this help
 
 Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
@@ -347,6 +349,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
         "as-archive": { type: "boolean" },
         gitignore: { type: "boolean" },
         verbose: { type: "boolean", short: "v" },
+        format: { type: "string" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -354,6 +357,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       log(this.usage);
       return 0;
     }
+    const format = parseFormat(values.format, ["text", "json"]);
 
     const unsupported: { where: string; pattern: string }[] = [];
     const notices: { where: string; reason: string }[] = [];
@@ -370,6 +374,10 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
         notices.push({ where, reason });
       },
     );
+    if (format === "json") {
+      log(toJson(scanReport(result, notices)));
+      return result.secrets.length ? 1 : 0;
+    }
     const counts = `${plural(result.scanned, "file")} scanned, ${result.skipped.length} skipped`;
 
     if (result.secrets.length) {

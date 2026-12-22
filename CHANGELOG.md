@@ -167,6 +167,8 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- Dependabot opens weekly update pull requests for the GitHub Actions the
+  workflows use and for the development dependencies (#32).
 - CI prints what `npm pack` would publish and fails when anything outside
   `dist/`, `schema/`, `README.md`, `LICENSE` and `CHANGELOG.md` is in the
   package, or when the built CLI is missing (#31).

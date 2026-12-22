@@ -8,6 +8,7 @@ import { lintCommand } from "../src/commands/lint.js";
 import { ConfigError, parseConfig, parseLintConfig } from "../src/config.js";
 import { classify, discover } from "../src/lint/discover.js";
 import { runRules } from "../src/lint/engine.js";
+import { applyFixes, unifiedDiff } from "../src/lint/fix.js";
 import { formatJson, formatText } from "../src/lint/report.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { positionAt, type LintFile, type LintRule } from "../src/lint/types.js";
@@ -230,4 +231,87 @@ test("every rule has a unique kebab-case id, a description and at least one kind
     properties: { lint: { properties: { rules: { properties: Record<string, unknown> } } } };
   };
   assert.deepEqual(Object.keys(schema.properties.lint.properties.rules.properties).sort(), [...ids].sort());
+});
+
+const SKILL_HEAD = "description: Formats commit messages. Use when the user asks for a commit message.\n";
+
+test("--fix repairs the safe cases, reports what is left, and a second run is a no-op", async () => {
+  const dir = project({
+    "skills/commit-style/SKILL.md": `---\nname: Commit_Style  \n${SKILL_HEAD}---\n\nSee [guide](missing.md).`,
+    ".mcp.json": `{\n  "mcpServers": {\n    "a": { "command": "npx" },\n    "a": { "command": "npx" }\n  }\n}\n`,
+    "CLAUDE.md": "# Notes\n",
+  });
+  const first = await run(dir, ["--fix"]);
+  assert.equal(first.code, 1);
+  assert.equal(first.lines.at(-1), "fixed 4, remaining 1.");
+  assert.equal(readFileSync(path.join(dir, "skills/commit-style/SKILL.md"), "utf8"), `---\nname: commit-style\n${SKILL_HEAD}---\n\nSee [guide](missing.md).\n`);
+  assert.equal(readFileSync(path.join(dir, ".mcp.json"), "utf8"), `{\n  "mcpServers": {\n    "a": { "command": "npx" }\n  }\n}\n`);
+  assert.equal(readFileSync(path.join(dir, "CLAUDE.md"), "utf8"), "# Notes\n");
+
+  const before = readFileSync(path.join(dir, "skills/commit-style/SKILL.md"), "utf8");
+  const third = await run(dir, ["--fix"]);
+  assert.equal(third.lines.at(-1), "fixed 0, remaining 1.");
+  assert.match(third.lines.join("\n"), /skill\/broken-link/);
+  assert.equal(readFileSync(path.join(dir, "skills/commit-style/SKILL.md"), "utf8"), before);
+});
+
+test("--fix --dry-run prints a unified diff and writes nothing", async () => {
+  const text = `---\nname: tidy \n${SKILL_HEAD}---\n\n# Tidy`;
+  const dir = project({ "skills/tidy/SKILL.md": text });
+  const { code, lines } = await run(dir, ["--fix", "--dry-run"]);
+  assert.equal(code, 0);
+  assert.deepEqual(lines.slice(0, 13), [
+    "--- a/skills/tidy/SKILL.md",
+    "+++ b/skills/tidy/SKILL.md",
+    "@@ -1,6 +1,6 @@",
+    " ---",
+    "-name: tidy ",
+    "+name: tidy",
+    ` ${SKILL_HEAD.trimEnd()}`,
+    " ---",
+    " ",
+    "-# Tidy",
+    "\\ No newline at end of file",
+    "+# Tidy",
+    "✓ Lint: no findings in 1 file.",
+  ]);
+  assert.equal(lines.at(-1), "Dry run, nothing written: would fix 2, remaining 0.");
+  assert.equal(readFileSync(path.join(dir, "skills/tidy/SKILL.md"), "utf8"), text);
+  await assert.rejects(run(dir, ["--dry-run"]), /--dry-run needs --fix/);
+  await assert.rejects(run(dir, ["--fix", "--dry-run", "--format", "json"]), /prints a diff/);
+});
+
+test("--fix leaves a file alone when it cannot be read as what it is", async () => {
+  const broken = `---\nname: Demo  \nthis line is not a key\n${SKILL_HEAD}---\n\n# Demo\n`;
+  const dir = project({ "skills/demo/SKILL.md": broken });
+  const { lines } = await run(dir, ["--fix"]);
+  assert.match(lines.at(-1)!, /^fixed 0, remaining \d+ \(\d+ more can be fixed/);
+  assert.equal(readFileSync(path.join(dir, "skills/demo/SKILL.md"), "utf8"), broken);
+  // without --fix the hint counts only what a run would really repair
+  assert.ok(!(await run(dir)).lines.some((line) => line.includes("can be repaired")));
+  const fixable = project({ "skills/tidy/SKILL.md": `---\nname: tidy \n${SKILL_HEAD}---\n` });
+  assert.ok((await run(fixable)).lines.includes("  1 of these can be repaired with: vefkit lint --fix"));
+});
+
+test("--fix with --format json reports what is left and how many findings were repaired", async () => {
+  const dir = project({ "skills/tidy/SKILL.md": `---\nname: tidy \n${SKILL_HEAD}---\n` });
+  const { code, lines } = await run(dir, ["--fix", "--format", "json"]);
+  const doc = JSON.parse(lines.join("\n")) as { fixed: number; findings: unknown[] };
+  assert.deepEqual([code, doc.fixed, doc.findings], [0, 1, []]);
+});
+
+test("applyFixes drops overlapping edits and unifiedDiff handles added and removed lines", () => {
+  const text = "abcdef\n";
+  const f = file("CLAUDE.md", text);
+  const finding = (start: number, end: number, replacement: string) => ({
+    rule: "demo", severity: "warning" as const, file: f.rel, line: 1, column: 1, message: "m", fix: { start, end, text: replacement },
+  });
+  const [fixed] = applyFixes([f], [finding(4, 6, "X"), finding(0, 2, "A"), finding(1, 3, "no"), finding(99, 100, "no")]);
+  assert.deepEqual([fixed!.after, fixed!.fixed], ["AcdX\n", 2]);
+  assert.deepEqual(applyFixes([f], [{ ...finding(0, 1, "x"), unparseable: true }, finding(2, 3, "y")]), []);
+  assert.deepEqual(unifiedDiff("a.md", "same\n", "same\n"), []);
+  assert.deepEqual(unifiedDiff("a.md", "1\n2\n3\n4\n5\n6\n7\n8\n9\n", "1\n2\n3\n4\nfive\n6\n7\n8\n9\nten\n"), [
+    "--- a/a.md", "+++ b/a.md", "@@ -2,8 +2,9 @@", " 2", " 3", " 4", "-5", "+five", " 6", " 7", " 8", " 9", "+ten",
+  ]);
+  assert.deepEqual(unifiedDiff("a.md", "", "new\n"), ["--- a/a.md", "+++ b/a.md", "@@ -0,0 +1,1 @@", "+new"]);
 });

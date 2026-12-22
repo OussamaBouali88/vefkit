@@ -216,6 +216,13 @@
                 "array"
               ]
             },
+            "skill/frontmatter-whitespace": {
+              "description": "Trailing whitespace in the SKILL.md frontmatter, or no newline at the end of the file. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
             "mcp/invalid-json": {
               "description": ".mcp.json is not valid JSON, so no server in it loads. Default: error.",
               "type": [
@@ -246,6 +253,13 @@
             },
             "mcp/insecure-url": {
               "description": "A server url uses http:// or ws:// for a host other than localhost, so traffic and tokens are not encrypted. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/duplicate-server": {
+              "description": "A server name appears twice under mcpServers: only the last entry is used. Default: warning.",
               "type": [
                 "string",
                 "array"

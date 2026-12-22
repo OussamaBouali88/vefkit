@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { parseLintConfig } from "../src/config.js";
 import { discover } from "../src/lint/discover.js";
 import { runRules, type LintEnvironment } from "../src/lint/engine.js";
+import { applyFixes } from "../src/lint/fix.js";
 import { parseFrontmatter } from "../src/lint/frontmatter.js";
 import { JsonSyntaxError, member, parseJsonTree } from "../src/lint/json.js";
 import { codeSpans, headings, markdownLines, relativeLinks, withoutCodeSpans } from "../src/lint/markdown.js";
@@ -70,6 +71,40 @@ for (const id of fixtureRules) {
     assert.deepEqual(findingsFor(id, path.join(dir, "fail")), expected);
   });
 }
+
+/** Relative path to content of every file below a folder. */
+function tree(dir: string, base = dir, out: Record<string, string> = {}): Record<string, string> {
+  for (const name of readdirSync(dir)) {
+    const file = path.join(dir, name);
+    if (statSync(file).isDirectory()) tree(file, base, out);
+    else out[path.relative(base, file).split(path.sep).join("/")] = readFileSync(file, "utf8");
+  }
+  return out;
+}
+
+const fixableRules = fixtureRules.filter((id) => existsSync(path.join(FIXTURES, id, "fixed")));
+
+for (const id of fixableRules) {
+  test(`${id}: --fix turns its failing fixture into the fixed one, and a second run changes nothing`, () => {
+    const rule = LINT_RULES.find((r) => r.id === id)!;
+    const dir = materialize(path.join(FIXTURES, id, "fail"));
+    const fixOnce = () => {
+      const files = discover(["."], dir).files;
+      const repaired = applyFixes(files, runRules(files, { rules: {} }, [rule], FIXTURE_ENV));
+      for (const entry of repaired) writeFileSync(entry.file.abs, entry.after);
+      return repaired.length;
+    };
+    assert.ok(fixOnce() > 0);
+    assert.deepEqual(tree(dir), tree(path.join(FIXTURES, id, "fixed")));
+    assert.equal(fixOnce(), 0);
+  });
+}
+
+test("the fixable rules are the ones the README lists", () => {
+  assert.deepEqual(fixableRules.sort(), ["mcp/duplicate-server", "skill/frontmatter-whitespace", "skill/name-mismatch"]);
+  const readme = readFileSync("README.md", "utf8");
+  for (const id of fixableRules) assert.ok(new RegExp(`\\| \`${id}\` \\|[^\\n]*\\| yes \\|`).test(readme), `README does not mark ${id} as fixable`);
+});
 
 test("every grouped rule has a fixture folder, is in the README table and can be switched off", () => {
   const readme = readFileSync("README.md", "utf8");

@@ -47,6 +47,7 @@ export function runRules(
           column: found.column ?? 1,
           message: found.message,
           ...(found.fix ? { fix: found.fix } : {}),
+          ...(found.unparseable ? { unparseable: true } : {}),
         });
       }
     }

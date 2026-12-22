@@ -43,7 +43,7 @@ export function formatText(report: LintReport): string[] {
 }
 
 /** The `--format json` document. Its shape is part of the public interface: see README "Lint output". */
-export function formatJson(report: LintReport): string {
+export function formatJson(report: LintReport, fixed?: number): string {
   const { errors, warnings } = totals(report.findings);
   return JSON.stringify(
     {
@@ -61,6 +61,8 @@ export function formatJson(report: LintReport): string {
       skipped: report.skipped.map((s) => ({ file: s.rel, reason: s.reason })),
       errors,
       warnings,
+      // present only for a --fix run: the number of findings that were repaired
+      ...(fixed === undefined ? {} : { fixed }),
     },
     null,
     2,

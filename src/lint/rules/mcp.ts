@@ -44,7 +44,7 @@ export const invalidJson: LintRule = {
       return [];
     } catch (err) {
       if (!(err instanceof JsonSyntaxError)) throw err;
-      return [at(file, err.offset, `invalid JSON: ${err.message}`)];
+      return [{ ...at(file, err.offset, `invalid JSON: ${err.message}`), unparseable: true }];
     }
   },
 };
@@ -230,4 +230,36 @@ export const insecureUrl: LintRule = {
   },
 };
 
-export const MCP_RULES: readonly LintRule[] = [invalidJson, mcpSchema, hardCodedSecret, commandNotFound, insecureUrl];
+export const duplicateServer: LintRule = {
+  id: "mcp/duplicate-server",
+  severity: "warning",
+  description: "A server name appears twice under mcpServers: only the last entry is used",
+  kinds: MCP,
+  check(file) {
+    const list = member(tree(file) ?? undefined, "mcpServers")?.value;
+    if (list?.type !== "object") return [];
+    const findings: RuleFinding[] = [];
+    const first = new Map<string, JsonMember>();
+    list.members.forEach((entry, i) => {
+      const earlier = first.get(entry.key);
+      if (!earlier) {
+        first.set(entry.key, entry);
+        return;
+      }
+      const line = positionAt(file.text, earlier.start).line;
+      const same = file.text.slice(earlier.value.start, earlier.value.end) === file.text.slice(entry.value.start, entry.value.end);
+      if (same) {
+        // byte-identical: dropping the copy, with the comma before it, changes nothing
+        findings.push({
+          ...at(file, entry.start, `server "${entry.key}" repeats line ${line} exactly; remove the copy`),
+          fix: { start: list.members[i - 1]!.end, end: entry.end, text: "" },
+        });
+      } else {
+        findings.push(at(file, entry.start, `server "${entry.key}" is also defined on line ${line} with other settings; only this one is used`));
+      }
+    });
+    return findings;
+  },
+};
+
+export const MCP_RULES: readonly LintRule[] = [invalidJson, mcpSchema, hardCodedSecret, commandNotFound, insecureUrl, duplicateServer];

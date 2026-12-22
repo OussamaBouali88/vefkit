@@ -37,7 +37,7 @@ export const skillFrontmatter: LintRule = {
   check(file) {
     const fm = parseFrontmatter(file.text);
     if (!fm) return [{ line: 1, message: "no frontmatter: start the file with ---, name: and description:, then ---" }];
-    const findings: RuleFinding[] = fm.problems.map((problem) => ({ line: problem.line, message: problem.message }));
+    const findings: RuleFinding[] = fm.problems.map((problem) => ({ line: problem.line, message: problem.message, unparseable: true }));
     if (fm.endLine === 0) return findings;
     for (const key of ["name", "description"]) {
       const entry = value(fm, key);
@@ -81,6 +81,18 @@ export const nameMismatch: LintRule = {
     }
     const folder = path.basename(path.dirname(file.abs));
     if (name !== folder) {
+      // only case, or _ against -: the folder name is what was meant, and it is the valid spelling
+      const sameWord = NAME.test(folder) && name.toLowerCase().replace(/_/g, "-") === folder;
+      if (sameWord && entry.range) {
+        return [
+          {
+            line: entry.line,
+            column,
+            message: `name "${name}" differs from its folder "${folder}" only in case or "_"; write "${folder}"`,
+            fix: { start: entry.range.start, end: entry.range.end, text: folder },
+          },
+        ];
+      }
       findings.push({ line: entry.line, column, message: `name "${name}" differs from its folder "${folder}"` });
     }
     return findings;
@@ -156,4 +168,40 @@ export const skillTooLong: LintRule = {
   },
 };
 
-export const SKILL_RULES: readonly LintRule[] = [skillFrontmatter, nameMismatch, vagueDescription, brokenLink, skillTooLong];
+export const frontmatterWhitespace: LintRule = {
+  id: "skill/frontmatter-whitespace",
+  severity: "warning",
+  description: "Trailing whitespace in the SKILL.md frontmatter, or no newline at the end of the file",
+  kinds: SKILL,
+  check(file) {
+    const fm = parseFrontmatter(file.text);
+    if (!fm || fm.endLine === 0) return [];
+    const findings: RuleFinding[] = [];
+    let offset = 0;
+    const breaks = file.text.match(/\r\n|\r|\n/g) ?? [];
+    for (let i = 0; i < fm.endLine; i++) {
+      const line = file.lines[i]!;
+      const trimmed = line.replace(/[ \t]+$/, "");
+      if (trimmed.length !== line.length) {
+        findings.push({
+          line: i + 1,
+          column: trimmed.length + 1,
+          message: "trailing whitespace in the frontmatter",
+          fix: { start: offset + trimmed.length, end: offset + line.length, text: "" },
+        });
+      }
+      offset += line.length + (breaks[i]?.length ?? 0);
+    }
+    if (file.text.length > 0 && !/[\r\n]$/.test(file.text)) {
+      findings.push({
+        line: file.lines.length,
+        column: file.lines.at(-1)!.length + 1,
+        message: "no newline at the end of the file",
+        fix: { start: file.text.length, end: file.text.length, text: breaks[0] ?? "\n" },
+      });
+    }
+    return findings;
+  },
+};
+
+export const SKILL_RULES: readonly LintRule[] = [skillFrontmatter, nameMismatch, vagueDescription, brokenLink, skillTooLong, frontmatterWhitespace];

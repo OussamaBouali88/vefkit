@@ -1,7 +1,9 @@
+import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { ConfigError, JS_CONFIG_FILENAMES, loadConfig } from "../config.js";
 import { discover } from "../lint/discover.js";
 import { runRules } from "../lint/engine.js";
+import { applyFixes, unifiedDiff, withText } from "../lint/fix.js";
 import { formatJson, formatText, totals, type LintReport } from "../lint/report.js";
 import type { LintConfig } from "../lint/types.js";
 import { LINT_RULES } from "../lint/rules/index.js";
@@ -31,7 +33,7 @@ export const lintCommand: Command = {
   usage: `Usage: vefkit lint [path...] [options]
 
 Checks agent instruction and config files and reports file, line, rule and
-message. Nothing is written. Without a path the current folder is checked.
+message. Nothing is written unless --fix is given. Without a path the current folder is checked.
 
 Files: CLAUDE.md, CLAUDE.local.md and AGENTS.md at any depth, every SKILL.md,
 every .mcp.json, and below a .claude folder settings.json, settings.local.json
@@ -48,6 +50,9 @@ Options:
                             report for people (default), one JSON document,
                             or SARIF 2.1.0 for code scanning
       --max-warnings <n>    exit 1 when there are more than n warnings
+      --fix                 repair the findings that have exactly one correct fix,
+                            then report what is left
+  -n, --dry-run             with --fix: print the changes as a diff, write nothing
   -c, --config <path>       config file (default: ./vefkit.config.json, if present)
   -h, --help                show this help
 
@@ -61,6 +66,8 @@ Exit codes: 0 no errors, 1 an error finding or too many warnings,
       options: {
         format: { type: "string" },
         "max-warnings": { type: "string" },
+        fix: { type: "boolean" },
+        "dry-run": { type: "boolean", short: "n" },
         config: { type: "string", short: "c" },
         help: { type: "boolean", short: "h" },
       },
@@ -78,6 +85,9 @@ Exit codes: 0 no errors, 1 an error finding or too many warnings,
       maxWarnings = Number(values["max-warnings"]);
     }
 
+    if (values["dry-run"] && !values.fix) throw usageError("--dry-run needs --fix");
+    if (values["dry-run"] && format !== "text") throw usageError("--fix --dry-run prints a diff; use it without --format");
+
     const config = await lintConfig(cwd, values.config);
     let found;
     try {
@@ -85,20 +95,43 @@ Exit codes: 0 no errors, 1 an error finding or too many warnings,
     } catch (err) {
       throw new ConfigError((err as Error).message);
     }
-    const report: LintReport = {
-      files: found.files.map((file) => file.rel),
-      findings: runRules(found.files, config),
-      skipped: found.skipped,
-    };
+    let files = found.files;
+    let findings = runRules(files, config);
+    let fixed: number | undefined;
+    if (values.fix) {
+      const repaired = applyFixes(files, findings);
+      fixed = repaired.reduce((n, entry) => n + entry.fixed, 0);
+      for (const entry of repaired) {
+        if (values["dry-run"]) for (const line of unifiedDiff(entry.file.rel, entry.before, entry.after)) log(line);
+        // only files that discovery found are ever written, each in place
+        else writeFileSync(entry.file.abs, entry.after);
+      }
+      // one more run on the repaired text says what is left
+      const after = new Map(repaired.map((entry) => [entry.file.abs, entry.after]));
+      files = files.map((file) => (after.has(file.abs) ? withText(file, after.get(file.abs)!) : file));
+      findings = runRules(files, config);
+    }
+    const report: LintReport = { files: files.map((file) => file.rel), findings, skipped: found.skipped };
 
     if (format === "json") {
-      log(formatJson(report));
+      log(formatJson(report, fixed));
     } else if (format === "sarif") {
       log(lintSarif(report, LINT_RULES));
     } else if (report.files.length === 0 && report.skipped.length === 0) {
       log("Nothing to lint: no CLAUDE.md, AGENTS.md, SKILL.md, .mcp.json or .claude files here.");
     } else {
       for (const line of formatText(report)) log(line);
+      if (fixed !== undefined) {
+        const fixable = findings.filter((finding) => finding.fix !== undefined).length;
+        log(
+          `${values["dry-run"] ? "Dry run, nothing written: would fix" : "fixed"} ${fixed}, remaining ${findings.length}` +
+            (fixable ? ` (${fixable} more can be fixed by running --fix again or after the file parses)` : "") +
+            ".",
+        );
+      } else {
+        const fixable = findings.filter((finding) => finding.fix !== undefined && !findings.some((f) => f.file === finding.file && f.unparseable)).length;
+        if (fixable) log(`  ${fixable} of these can be repaired with: vefkit lint --fix`);
+      }
     }
     const { errors, warnings } = totals(report.findings);
     if (format === "text" && errors === 0 && warnings > maxWarnings) {

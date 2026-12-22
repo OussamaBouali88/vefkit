@@ -45,6 +45,8 @@ export interface RuleFinding {
   message: string;
   /** the one correct repair, when there is exactly one */
   fix?: TextEdit;
+  /** the file could not be read as what it is (broken JSON, broken frontmatter): --fix leaves it alone */
+  unparseable?: boolean;
 }
 
 export interface RuleContext {
@@ -79,6 +81,7 @@ export interface LintFinding {
   column: number;
   message: string;
   fix?: TextEdit;
+  unparseable?: boolean;
 }
 
 export type RuleSetting = { severity: Severity | "off"; options: Record<string, unknown> };

@@ -8,6 +8,13 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit lint --fix` repairs the findings that have exactly one correct fix
+  and reports `fixed N, remaining M`; `--fix --dry-run` prints a unified diff
+  and writes nothing. Fixable: trailing whitespace and a missing final newline
+  in `SKILL.md` frontmatter (new rule `skill/frontmatter-whitespace`), a skill
+  `name` that differs from its folder only by case or `_`, and a byte-identical
+  duplicate server in `.mcp.json` (new rule `mcp/duplicate-server`). A file
+  that does not parse is never touched (#21).
 - `--format sarif` on `vefkit scan`, `vefkit archive` and `vefkit lint` prints
   a SARIF 2.1.0 document for GitHub code scanning and CI dashboards: one result
   per finding with rule, level, file and line, a redacted message and a stable

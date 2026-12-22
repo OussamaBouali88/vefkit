@@ -535,7 +535,8 @@ them, and [the secret scan](#the-secret-scan) does not look for those.
 ## Lint agent files
 
 `vefkit lint` checks the files that steer coding agents and reports file, line,
-rule and message. It writes nothing and needs no config or git repo.
+rule and message. It writes nothing unless you pass `--fix`, and needs no
+config or git repo.
 
 ```sh
 vefkit lint                 # the current folder
@@ -556,29 +557,31 @@ CLAUDE.md
 ✗ Lint: 1 error, 0 warnings in 1 of 4 files.
 ```
 
-| Rule | Default | Checks |
-| --- | --- | --- |
-| `no-secrets` | error | A credential in a skill, `.mcp.json`, settings or `.claude` Markdown file, found with the same rules as `vefkit archive`. The value is never printed. |
-| `memory/broken-reference` | error | An `@path` import or a relative Markdown link in `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md` points to a file that does not exist. |
-| `memory/too-long` | warning | The file has more lines than `maxLines` (default 400). |
-| `memory/no-secrets` | error | A credential in a memory file, which every session loads. |
-| `memory/duplicate-heading` | warning | The same heading appears twice at one level of the same section. |
-| `memory/dead-command` | warning | A command such as `npm run build` names a script that the nearest `package.json` does not have. |
-| `skill/frontmatter` | error | `SKILL.md` has no frontmatter, the frontmatter cannot be read, `name` or `description` is missing or empty, or the description is over 1,024 characters. |
-| `skill/name-mismatch` | error | The skill `name` is not kebab-case (lowercase letters, digits, single hyphens, at most 64 characters) or differs from its folder name. |
-| `skill/vague-description` | warning | The description is under 40 characters (`minLength`) or never says when to use the skill. |
-| `skill/broken-link` | error | A relative link, or a bundled file named in inline code (`scripts/…`, `references/…`, `assets/…`), does not exist. |
-| `skill/too-long` | warning | The body after the frontmatter has more lines than `maxLines` (default 500). |
-| `mcp/invalid-json` | error | `.mcp.json` does not parse; the finding carries the line and column of the first error. |
-| `mcp/schema` | error | A server has neither `command` nor `url`, a `url` without `type`, an unknown `type`, or a field of the wrong type (`command`, `args`, `env`, `url`, `headers`). |
-| `mcp/hard-coded-secret` | error | A string in `.mcp.json` (`env`, `headers`, `args` or anywhere else) matches a secret rule. The message names the field and suggests `${VAR}`; the value is never printed. |
-| `mcp/command-not-found` | warning | A server `command` is not on `PATH`, or a relative command path does not exist. `npx`, `uvx`, `docker` and values with `${VAR}` are not checked. |
-| `mcp/insecure-url` | warning | A server `url` uses `http://` or `ws://` for a host other than `localhost`, `127.x.x.x`, `[::1]` or `*.localhost`. |
-| `security/invisible-unicode` | error | Zero-width characters, bidirectional controls and Unicode tag characters (U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+E0000–U+E007F) in any agent file, also as `\u200b` escapes in JSON. The finding names the code point and column. |
-| `security/pipe-to-shell` | error | Download-and-run in one step (`curl … \| sh`, `wget … \| bash`, `bash <(curl …)`, `iex (irm …)`) in a hook command, an MCP `command`/`args`, or the text of a Markdown agent file. |
-| `security/risky-env` | warning | An `env` entry in `.mcp.json` or settings that makes programs load extra code: `LD_PRELOAD`, `LD_AUDIT`, `DYLD_INSERT_LIBRARIES`, `NODE_OPTIONS`, `PYTHONSTARTUP`, `GIT_SSH_COMMAND`, `BASH_ENV`, `PERL5OPT`, `RUBYOPT`. |
-| `security/html-comment-instructions` | warning | An HTML comment in a Markdown agent file that addresses the agent or tells it to act: hidden in the rendered view, readable by an agent. |
-| `security/remote-instructions` | warning | A line that tells the agent to fetch a URL and follow what it finds there. |
+| Rule | Default | Checks | `--fix` |
+| --- | --- | --- | --- |
+| `no-secrets` | error | A credential in a skill, `.mcp.json`, settings or `.claude` Markdown file, found with the same rules as `vefkit archive`. The value is never printed. | |
+| `memory/broken-reference` | error | An `@path` import or a relative Markdown link in `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md` points to a file that does not exist. | |
+| `memory/too-long` | warning | The file has more lines than `maxLines` (default 400). | |
+| `memory/no-secrets` | error | A credential in a memory file, which every session loads. | |
+| `memory/duplicate-heading` | warning | The same heading appears twice at one level of the same section. | |
+| `memory/dead-command` | warning | A command such as `npm run build` names a script that the nearest `package.json` does not have. | |
+| `skill/frontmatter` | error | `SKILL.md` has no frontmatter, the frontmatter cannot be read, `name` or `description` is missing or empty, or the description is over 1,024 characters. | |
+| `skill/name-mismatch` | error | The skill `name` is not kebab-case (lowercase letters, digits, single hyphens, at most 64 characters) or differs from its folder name. | yes |
+| `skill/vague-description` | warning | The description is under 40 characters (`minLength`) or never says when to use the skill. | |
+| `skill/broken-link` | error | A relative link, or a bundled file named in inline code (`scripts/…`, `references/…`, `assets/…`), does not exist. | |
+| `skill/too-long` | warning | The body after the frontmatter has more lines than `maxLines` (default 500). | |
+| `skill/frontmatter-whitespace` | warning | Trailing whitespace on a frontmatter line, or no newline at the end of `SKILL.md`. | yes |
+| `mcp/invalid-json` | error | `.mcp.json` does not parse; the finding carries the line and column of the first error. | |
+| `mcp/schema` | error | A server has neither `command` nor `url`, a `url` without `type`, an unknown `type`, or a field of the wrong type (`command`, `args`, `env`, `url`, `headers`). | |
+| `mcp/hard-coded-secret` | error | A string in `.mcp.json` (`env`, `headers`, `args` or anywhere else) matches a secret rule. The message names the field and suggests `${VAR}`; the value is never printed. | |
+| `mcp/command-not-found` | warning | A server `command` is not on `PATH`, or a relative command path does not exist. `npx`, `uvx`, `docker` and values with `${VAR}` are not checked. | |
+| `mcp/insecure-url` | warning | A server `url` uses `http://` or `ws://` for a host other than `localhost`, `127.x.x.x`, `[::1]` or `*.localhost`. | |
+| `mcp/duplicate-server` | warning | A server name appears twice under `mcpServers`: only the last entry is used. | yes |
+| `security/invisible-unicode` | error | Zero-width characters, bidirectional controls and Unicode tag characters (U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+E0000–U+E007F) in any agent file, also as `\u200b` escapes in JSON. The finding names the code point and column. | |
+| `security/pipe-to-shell` | error | Download-and-run in one step (`curl … \| sh`, `wget … \| bash`, `bash <(curl …)`, `iex (irm …)`) in a hook command, an MCP `command`/`args`, or the text of a Markdown agent file. | |
+| `security/risky-env` | warning | An `env` entry in `.mcp.json` or settings that makes programs load extra code: `LD_PRELOAD`, `LD_AUDIT`, `DYLD_INSERT_LIBRARIES`, `NODE_OPTIONS`, `PYTHONSTARTUP`, `GIT_SSH_COMMAND`, `BASH_ENV`, `PERL5OPT`, `RUBYOPT`. | |
+| `security/html-comment-instructions` | warning | An HTML comment in a Markdown agent file that addresses the agent or tells it to act: hidden in the rendered view, readable by an agent. | |
+| `security/remote-instructions` | warning | A line that tells the agent to fetch a URL and follow what it finds there. | |
 
 Notes on the memory rules:
 
@@ -644,6 +647,33 @@ Notes on the security rules:
   `CLAUDE.md` before the model sees it; other tools and a direct file read do
   not, which is why the rule stays on for every Markdown agent file.
 
+### Fix the safe cases
+
+Some findings have exactly one correct repair. `vefkit lint --fix` applies
+those and leaves everything else to you:
+
+```sh
+vefkit lint --fix --dry-run   # print the changes as a diff, write nothing
+vefkit lint --fix             # apply them, then report what is left
+```
+
+| Rule | What `--fix` does |
+| --- | --- |
+| `skill/frontmatter-whitespace` | Removes trailing whitespace from frontmatter lines and adds the missing newline at the end of the file. |
+| `skill/name-mismatch` | Rewrites `name` to the folder name, only when the two differ by letter case or `_` against `-`. |
+| `mcp/duplicate-server` | Removes the later copy of a server entry, only when both entries are byte-identical. |
+
+- Only files that `vefkit lint` checks are ever written, each in place.
+- A file that could not be read as what it is (`mcp/invalid-json`, or a
+  frontmatter line `skill/frontmatter` cannot read) is not touched.
+- Fixes that overlap are applied one per run; the summary says when another
+  run would repair more. Once nothing is fixable, `--fix` changes nothing.
+- The run ends with `fixed N, remaining M.` and the usual exit code for what
+  remains.
+- Not fixable, by design: anything that needs judgement, such as a vague
+  description or a broken reference. A hard-coded secret is never rewritten:
+  remove it yourself and rotate the key.
+
 ### Lint configuration
 
 The config file is optional. A `lint` section in `vefkit.config.json` switches
@@ -693,7 +723,8 @@ with a `did you mean` hint.
 `files` lists every file that was checked, `/`-separated and relative to the
 folder `vefkit lint` runs in. `line` and `column` are 1-based. `severity` is
 `"error"` or `"warning"`. `fixable` is `true` when the finding has exactly one
-correct repair. `skipped` lists agent files that were found but not read.
+correct repair. A `--fix` run reports what is left and adds `"fixed"`, the
+number of findings it repaired. `skipped` lists agent files that were found but not read.
 `version` changes only when a key is removed or changes meaning.
 
 ## JSON output
@@ -868,6 +899,8 @@ vefkit lint [path...] [options]
       --format <text|json|sarif>
                             text (default), one JSON document, or SARIF 2.1.0
       --max-warnings <n>    exit 1 when there are more than n warnings
+      --fix                 repair the findings that have exactly one correct fix
+  -n, --dry-run             with --fix: print the changes as a diff, write nothing
   -c, --config <path>       config file (default: ./vefkit.config.json, if present)
 
 vefkit rules [options]

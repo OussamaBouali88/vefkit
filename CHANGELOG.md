@@ -11,6 +11,9 @@ release notes can credit its author.
 
 ### Added
 
+- README has an FAQ: how vefkit differs from rsync plus cron, whether anything
+  is uploaded, what a found secret does, private remotes, and why `.jsonl`
+  transcripts are skipped (#33).
 - `docs/comparison.md`: when to use gitleaks, TruffleHog, detect-secrets,
   chezmoi, yadm or gitwatch instead, each with a link to its own documentation,
   and what vefkit does not do (#38).

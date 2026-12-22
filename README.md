@@ -1037,6 +1037,37 @@ files, either set `"mirror": false` when they archive the same source folders,
 or give each machine its own `"to"` folder (for example `notes/laptop` and
 `notes/desktop`) so mirror mode only manages files that machine owns.
 
+## FAQ
+
+**How is this different from `rsync` plus a `git commit` in cron?**
+The copy is the same idea. vefkit adds a secret scan that runs before anything
+is copied and blocks the whole run on a finding, a fixed list of files it never
+copies, and a commit message that says what changed. See
+[The secret scan](#the-secret-scan) and [What is never copied](#what-is-never-copied).
+
+**Does it upload anything anywhere?**
+No. vefkit has no network code of its own; it only runs `git` in your archive
+repo. `--push` runs `git push` and `--pull` runs `git pull --rebase`, and
+without those flags nothing leaves the machine. See
+[Commands and options](#commands-and-options).
+
+**What happens if a secret is found?**
+Nothing is copied or committed, and the exit code is `1`. The report names the
+file, the line and the rule, never the value. See
+[The secret scan](#the-secret-scan).
+
+**Can I use it with a private repo, GitLab or Gitea?**
+Yes. The archive is an ordinary git repo and `--push` is a plain `git push` to
+whatever remote you set, with your existing git credentials. Keep that remote
+private: see [Keep your archive private](#keep-your-archive-private).
+
+**Why are `.jsonl` transcripts skipped, and how do I include them?**
+Raw transcripts hold everything a tool printed, grow git history fast and can
+contain secrets the scan misses. To include them anyway, add `"!*.jsonl"` to
+`archive.exclude`; to keep them as readable pages instead, see
+[Archive Claude Code sessions as Markdown](#archive-claude-code-sessions-as-markdown)
+and [Why archive?](#why-archive).
+
 ## Roadmap
 
 Wondering whether gitleaks, chezmoi or gitwatch fits better? See

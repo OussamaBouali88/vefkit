@@ -314,7 +314,8 @@ test("property: a preview never contains more than the allowed secret prefix", (
       assert.equal(found[0]!.rule, input.sample.rule);
       const secret = input.sample.secret;
       const preview = found[0]!.preview;
-      const allowed = Math.min(4, Math.floor(secret.length / 4));
+      const rule = SECRET_RULES.find((r) => r.id === input.sample.rule);
+      const allowed = rule?.previewPrefix && secret.startsWith(rule.previewPrefix) ? rule.previewPrefix.length : 0;
       const suffix = /\*{8} \(\d+ chars\)$/;
       assert.match(preview, suffix, `preview has no redaction suffix: ${preview}`);
       // The part before the stars is everything the preview reveals. It must

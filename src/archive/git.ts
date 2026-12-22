@@ -1,9 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { redactText } from "./secrets.js";
 
 export class GitError extends Error {
   override name = "GitError";
+  constructor(message: string) {
+    // Git errors echo paths and git's own stderr, either of which can hold a token.
+    super(redactText(message));
+  }
 }
 
 function git(cwd: string, args: string[]): string {

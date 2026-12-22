@@ -95,7 +95,7 @@ test("buildSecretRules drops disabled rules and appends custom ones", () => {
   assert.deepEqual(scanText(`a ${FAKE_TOKEN} b`, rules), []);
   // the custom finding has the same shape as a built-in one, and the "i" flag applies
   assert.deepEqual(scanText(`key ${ACME_KEY.toUpperCase()}`, rules).map(({ digest, ...finding }) => finding), [
-    { rule: "acme-key", description: "ACME internal key", line: 1, preview: "ACME******** (37 chars)" },
+    { rule: "acme-key", description: "ACME internal key", line: 1, preview: "******** (37 chars)" },
   ]);
   assert.equal(disabledRulesNotice({ disabledRules: ["jwt", "github-token"], rules: [] }), "secret rules disabled: jwt, github-token");
   assert.equal(disabledRulesNotice({ disabledRules: [], rules: [] }), null);
@@ -108,7 +108,7 @@ test("archive: a custom rule blocks the commit, a disabled rule does not, and th
   assert.equal(blocked.code, 1);
   assert.match(blocked.out, /^! secret rules disabled: github-token$/m);
   assert.match(blocked.out, /Secret scan blocked the commit: 1 finding in 1 file\./);
-  assert.match(blocked.out, /line 1: ACME internal key \[acme-key\] {2}acme\*{8} \(37 chars\)/);
+  assert.match(blocked.out, /line 1: ACME internal key \[acme-key\] {2}\*{8} \(37 chars\)/);
   assert.ok(!blocked.out.includes(ACME_KEY) && !blocked.out.includes("GitHub token"));
 
   const json = await run(archiveCommand, repo, ["--dry-run", "--format", "json"]);

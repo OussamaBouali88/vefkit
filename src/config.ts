@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { CLAUDE_PERMISSION_RULE_ID } from "./archive/claude-settings.js";
 import { findProtectedReinclude, isProtectedPath, parseSize } from "./archive/exclude.js";
 import { DEFAULT_DECODE_DEPTH, MAX_DECODE_DEPTH } from "./archive/base64.js";
-import { SECRET_RULES, type SecretsConfig } from "./archive/secrets.js";
+import { redactText, SECRET_RULES, type SecretsConfig } from "./archive/secrets.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { PRESET_NAMES, PresetError, resolvePreset, type Preset, type PresetName } from "./presets.js";
 import type { LintConfig, RuleSetting } from "./lint/types.js";
@@ -14,6 +14,10 @@ export const CONFIG_FILENAMES = ["vefkit.config.json", "vefkit.config.mjs", "vef
 
 export class ConfigError extends Error {
   override name = "ConfigError";
+  constructor(message: string) {
+    // Config errors echo paths and values from the config file.
+    super(redactText(message));
+  }
 }
 
 export type SessionFormat = "claude-code" | "antigravity" | "opencode" | "muse" | "codex";

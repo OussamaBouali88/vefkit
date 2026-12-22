@@ -96,6 +96,10 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Fixed
 
+- Claude Code session pages leave out the `<system-reminder>` blocks the
+  harness injects into user messages (instruction files, memory, environment
+  notes). They were archived as user text and became the "First prompt" in
+  `INDEX.md` of sessions that start with one.
 - Two `sources[].to` folders that differ only in letter case or Unicode form
   (`Notes` and `notes`) are now a config error. On macOS and Windows they are
   one folder: the commit failed, and with `mirror: true` the next run made each

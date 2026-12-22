@@ -239,8 +239,9 @@ first prompt and size in bytes. Unchanged pages keep their modification times.
 
 This mode reads JSONL without a `!*.jsonl` rule. Explicit exclusions still
 apply. It writes only Markdown. It keeps conversation text, tool names and
-result excerpts with an omission count. It skips setup messages, compaction
-summaries, reasoning, tool inputs, images, subagents and workflow journals.
+result excerpts with an omission count. It skips setup messages, injected
+`<system-reminder>` blocks, compaction summaries, reasoning, tool inputs,
+images, subagents and workflow journals.
 
 The secret scan checks the generated pages and indexes before any copy.
 A finding blocks the run and points to the Markdown line. `allowSecrets`

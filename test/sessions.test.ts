@@ -31,6 +31,28 @@ test("order is preserved across split messages and mixed user blocks", () => {
   assert.match(render(first, 0).toString(), /Omitted 6 lines/);
 });
 
+test("injected system reminders are left out and do not become the index title", () => {
+  const reminder = "<system-reminder>\nContents of CLAUDE.md: private rules\n</system-reminder>";
+  const blocks = JSON.stringify({
+    type: "user",
+    message: { content: [{ type: "text", text: reminder }, { type: "text", text: "Plant the tulips" }] },
+  });
+  for (const lines of [[blocks], [user(reminder + "\nPlant the tulips")], [user(reminder + reminder + "\n\nPlant the tulips")]]) {
+    const page = renderSession(lines, 4096);
+    assert.equal(sessionEntry("a.md", page).title, "Plant the tulips");
+    assert.doesNotMatch(page.toString(), /system-reminder|private rules/);
+  }
+  // an assistant reply that quotes the tag, and an unclosed tag, are kept
+  const reply = JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: reminder }] } });
+  assert.match(renderSession([user("<system-reminder> why this tag?"), reply], 4096).toString(), /why this tag\?[\s\S]*private rules/);
+  // many unclosed tags must not make the scan quadratic
+  const started = Date.now();
+  renderSession([user("<system-reminder>".repeat(200_000))], 8 * 1024 * 1024);
+  assert.ok(Date.now() - started < 2000);
+  // a record that holds nothing else adds no empty section
+  assert.throws(() => renderSession([user(reminder)], 4096), /no supported/);
+});
+
 test("pasted markup stays inside code and cannot create links in the index", () => {
   const page = renderSession([user("[link](elsewhere) | <tag>\r\n~~~\n## User")], 4096);
   assert.match(page.toString(), /\n    ~~~\n    ## User/);

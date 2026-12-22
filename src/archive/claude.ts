@@ -58,6 +58,27 @@ function resultText(value: unknown): string {
   ).join("\n");
 }
 
+/**
+ * Claude Code injects `<system-reminder>` blocks (instruction files, memory,
+ * environment notes) into user messages. They are setup context, not something
+ * the user typed. An unclosed tag is kept. One pass with indexOf, so a record
+ * full of opening tags stays linear.
+ */
+function withoutReminders(text: string): string {
+  const open = "<system-reminder>";
+  const close = "</system-reminder>";
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const start = text.indexOf(open, at);
+    const end = start < 0 ? -1 : text.indexOf(close, start + open.length);
+    if (end < 0) return out + text.slice(at);
+    out += text.slice(at, start);
+    at = end + close.length;
+    while (at < text.length && /\s/.test(text[at]!)) at++;
+  }
+}
+
 /** Pure conversion. Only explicitly supported content blocks enter the document. */
 export function renderSession(lines: Iterable<string>, maxBytes: number, toolResultLines = 20): Buffer {
   const page = new SessionPage("claude-code", maxBytes);
@@ -67,13 +88,14 @@ export function renderSession(lines: Iterable<string>, maxBytes: number, toolRes
     if (typeof row.timestamp === "string") page.start(row.timestamp);
     const role = row.type === "user" ? "User" : "Assistant";
     const content = row.message.content;
-    if (typeof content === "string") page.append(role, content);
+    const say = (text: string) => page.append(role, role === "User" ? withoutReminders(text) : text);
+    if (typeof content === "string") say(content);
     if (!Array.isArray(content)) continue;
     // A user record may contain both a tool result and the next instruction.
     // Separate assistant blocks may share an id. Preserve their order.
     for (const block of content as unknown[]) {
       if (!isRecord(block)) continue;
-      if (block.type === "text" && typeof block.text === "string") page.append(role, block.text);
+      if (block.type === "text" && typeof block.text === "string") say(block.text);
       if (block.type === "tool_use" && typeof block.name === "string") page.append("Tool", block.name);
       if (block.type === "tool_result") {
         const text = resultText(block.content).replace(/\r\n?/g, "\n").replace(/\n$/, "");

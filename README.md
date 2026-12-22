@@ -102,8 +102,7 @@ To run it every day without thinking about it, copy a cron, launchd or systemd
 recipe from [docs/recipes.md](docs/recipes.md). The same page has a hook that
 [runs it after every Claude Code session](docs/recipes.md#run-after-every-claude-code-session).
 
-Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first
-(see [Two machines](#two-machines)). Without installing: `npx @vefkhq/vefkit archive --dry-run`.
+Add `--push` to push after the commit, or `--pull --push` to catch up with another machine first (see [Two machines](#two-machines)). If the push fails, for example because there is no remote or the branch has no upstream, vefkit prints the `git remote add` or `git push -u` line to run; the commit stays local. Without installing: `npx @vefkhq/vefkit archive --dry-run`.
 
 ## Browse the whole archive
 

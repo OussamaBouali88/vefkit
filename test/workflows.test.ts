@@ -59,3 +59,14 @@ test("release notes are grouped by label, without bot accounts, and CHANGELOG st
   assert.match(changelog.slice(0, changelog.indexOf("## [Unreleased]")), /`By @user in #PR\.`/);
   assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /`By @you in #123\.`/);
 });
+
+test("the comparison page is short, sourced and linked from the README", () => {
+  const page = readFileSync("docs/comparison.md", "utf8");
+  assert.ok(page.split(/\s+/).length < 400);
+  for (const row of page.split("\n").filter((line) => line.startsWith("| [")))
+    assert.match(row, /^\| \[[^\]]+\]\(https:\/\//, row);
+  assert.equal(page.split("\n").filter((line) => line.startsWith("| [")).length, 4);
+  for (const limit of ["git history", "entropy", "verify credentials", "encrypt"]) assert.ok(page.includes(limit), limit);
+  assert.doesNotMatch(page, /better than/i);
+  assert.match(readFileSync("README.md", "utf8"), /\]\(docs\/comparison\.md\)/);
+});

@@ -11,6 +11,9 @@ release notes can credit its author.
 
 ### Added
 
+- `docs/comparison.md`: when to use gitleaks, TruffleHog, detect-secrets,
+  chezmoi, yadm or gitwatch instead, each with a link to its own documentation,
+  and what vefkit does not do (#38).
 - Four small example configs in `examples/` (one export folder, several
   projects, raw transcripts, vendor docs with `allowSecrets`), each loaded by a
   test so they cannot go stale (#122).

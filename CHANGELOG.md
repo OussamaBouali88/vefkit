@@ -11,6 +11,10 @@ release notes can credit its author.
 
 ### Added
 
+- `docs/recipes.md`: daily runs with cron, launchd and a systemd user timer,
+  and what a blocked secret scan looks like in an unattended run. A workflow
+  installs each recipe on Ubuntu and macOS runners and waits for the scheduler
+  to run it (#5).
 - Every lint rule names the document it enforces (`source`), the day it was
   last compared with it (`checkedAt`) and a one-sentence `rationale`; a rule
   without a source does not compile unless it is marked `advisory`. `vefkit

@@ -70,7 +70,8 @@ node /path/to/vefkit/dist/cli.js scan ~/Documents/some-notes   # the scan on its
 - **Sources are read-only.** Nothing in `archive` may write to, or delete from,
   a source folder.
 - **A secret is never printed or committed**, including in tests. Build fake
-  tokens at runtime from pieces (see `samples` in `test/secrets.test.ts`).
+  tokens at runtime from pieces (see `RULE_SAMPLES` in
+  `test/helpers/secret-samples.ts`).
 - **Every behaviour change comes with a test** and, if users can see it, a line
   in `CHANGELOG.md` under "Unreleased" and an update to the README. End the
   CHANGELOG line with your handle and the pull request, for example
@@ -127,23 +128,30 @@ rule; replace `npm` with your service in every step.
    Add `group: 1` only when the secret is one capture group of a longer match
    (see `aws-secret-key`). If the token can end in `-` or `_`, `\b` does not
    work at the end; use a lookahead such as `(?![A-Za-z0-9_-])`.
-3. **The sample**, in `test/secrets.test.ts`: add a line to `samples`.
+3. **The samples**, in `test/helpers/secret-samples.ts`: add one entry to
+   `RULE_SAMPLES` keyed by the same id, shaped
+   `{ match: string[], noMatch: string[] }`:
 
    ```ts
-   "npm-token": "npm" + "_" + rep(MIXED, 36),
+   "npm-token": {
+     match: ["npm" + "_" + rep(MIXED, 36)],
+     noMatch: ["npm" + "_" + rep(MIXED, 12), "pypi-" + rep(MIXED, 36), UUID],
+   },
    ```
 
-   It is put together when the test runs, so no file holds a string that looks
-   like a live token. `rep(MIXED, 36)` gives 36 letters and digits. Add the
-   same sample to `buildSamples` in `test/scanner-properties.test.ts`:
+   `samples[id]` (the first `match` sample) is exported from the same file for
+   tests that need one fake token. It is put together when the test runs, so no
+   file holds a string that looks like a live token. `rep(MIXED, 36)` gives 36
+   letters and digits. Add the same sample to `buildSamples` in
+   `test/scanner-properties.test.ts`:
 
    ```ts
    "npm-token": { text: "npm" + "_" + rep(MIXED, 36) },
    ```
 
-4. **A look-alike** that must not match, in the `clean` list of the "ignores
-   placeholders and prose" test in `test/secrets.test.ts`: the right prefix
-   with the wrong length is enough.
+4. **Look-alikes** that must not match, in the `noMatch` array of the same
+   entry: at least two of them, such as the right prefix with the wrong length,
+   a UUID, a git SHA, or a different vendor's prefix.
 
    ```ts
    "npm" + "_" + rep(MIXED, 12),
@@ -153,8 +161,10 @@ rule; replace `npm` with your service in every step.
    and a line under "Unreleased", "Added" in `CHANGELOG.md`, with your handle
    and the pull request number once you have it:
    `- Secret scan detects npm access tokens. By @you in #123.`
-6. **Run `npm test`.** One test fails until every rule has a sample, so it
-   tells you if step 3 is missing. Title the pull request
+6. **Run `npm test`.** The generic check over `SECRET_RULES` fails with the
+   rule's id when its `RULE_SAMPLES` entry, `match` sample (must trigger exactly
+   one finding from that rule), or `noMatch` samples (at least two, must trigger
+   none from it) are missing. Title the pull request
    `secrets: detect npm access tokens`.
 
 No real token appears anywhere: not in code, tests, the issue or the pull

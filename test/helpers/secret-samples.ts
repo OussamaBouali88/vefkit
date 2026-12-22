@@ -1,0 +1,189 @@
+/**
+ * True-positive (`match`) and false-positive (`noMatch`) samples for every
+ * built-in secret rule, keyed by rule id.
+ *
+ * Every sample is assembled from pieces at runtime so no file in this repo
+ * contains a string that looks like a live credential to GitHub's push
+ * protection. `test/secrets.test.ts` enforces that every rule in SECRET_RULES
+ * has entries here and that each sample behaves as claimed.
+ */
+
+export interface RuleSamples {
+  match: string[];
+  noMatch: string[];
+}
+
+const rep = (chars: string, n: number) => chars.repeat(Math.ceil(n / chars.length)).slice(0, n);
+const MIXED = "aB3dE5gH7jK9mN1pQ";
+const UUID = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+const GIT_SHA = "a1b2c3d4e5f67890123456789abcdef01234567";
+
+export const RULE_SAMPLES: Record<string, RuleSamples> = {
+  "private-key": {
+    match: [`-----BEGIN ${"RSA"} PRIVATE KEY-----`, `-----BEGIN ${"OPENSSH"} PRIVATE KEY-----`],
+    noMatch: [
+      `-----BEGIN PUBLIC KEY-----`,
+      `-----BEGIN ${"RSA"} PRIVATE KEY`,
+      `-----BEGIN ${"rsa"} PRIVATE KEY-----`,
+    ],
+  },
+  "aws-access-key": {
+    match: ["AKIA" + rep("Q7ZX2M4N", 16)],
+    noMatch: ["AKIA" + rep("Q7ZX2M4N", 15), "AKIB" + rep("Q7ZX2M4N", 16), UUID],
+  },
+  "aws-secret-key": {
+    match: [
+      "aws_secret_" + "access_key = " + rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40),
+      `"SecretAccessKey": "${rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40)}",`,
+    ],
+    noMatch: [
+      `checksum: ${rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40)}`,
+      "aws_secret_access_key = <your-secret-key>",
+      "aws_secret_access_key = " + "x".repeat(40),
+      UUID,
+    ],
+  },
+  "github-token": {
+    match: ["ghp" + "_" + rep(MIXED, 36)],
+    noMatch: ["ghp" + "_" + rep(MIXED, 35), "github_pat_" + rep(MIXED, 40), "glpat-" + rep(MIXED, 20), UUID],
+  },
+  "gitlab-token": {
+    match: [
+      "glp" + "at-" + rep(MIXED + "_-", 20),
+      "glp" + "at-" + rep(MIXED + "_-", 27) + "." + rep("0a1b2c3d4", 9),
+    ],
+    noMatch: [
+      "gitlab: " + "glpat-" + rep(MIXED, 19),
+      "gitlab: " + "glpat-" + "x".repeat(20),
+      UUID,
+    ],
+  },
+  "anthropic-key": {
+    match: ["sk-" + "ant-" + "api03-" + rep(MIXED, 40)],
+    noMatch: ["sk-" + "ant-" + rep(MIXED, 20), "sk-" + "proj-" + rep(MIXED, 40), UUID],
+  },
+  "openai-key": {
+    match: ["sk-" + "proj-" + rep(MIXED, 40)],
+    noMatch: ["sk-" + "proj-" + rep(MIXED, 20), "sk-" + "ant-" + "api03-" + rep(MIXED, 40), UUID],
+  },
+  "google-api-key": {
+    match: ["AIza" + rep(MIXED, 35)],
+    noMatch: ["AIza" + rep(MIXED, 34), "AIzb" + rep(MIXED, 35), UUID],
+  },
+  "slack-token": {
+    match: ["xox" + "b-" + "1234567890-" + rep(MIXED, 20)],
+    noMatch: ["xox" + "b-" + "12345", "xoz" + "b-" + "1234567890-" + rep(MIXED, 20), UUID],
+  },
+  "slack-webhook": {
+    match: [
+      "https://" + "hooks.slack.com" + "/services/" + "T" + rep(MIXED, 10) + "/B" + rep(MIXED, 10) + "/" + rep(MIXED, 24),
+    ],
+    noMatch: [
+      "https://" + "hooks.slack.com" + "/services/" + "T" + rep(MIXED, 10) + "/B" + rep(MIXED, 10) + "/",
+      "https://" + "hooks.example.com" + "/services/" + "T" + rep(MIXED, 10) + "/B" + rep(MIXED, 10) + "/" + rep(MIXED, 24),
+      UUID,
+    ],
+  },
+  "discord-webhook": {
+    match: ["https://" + "discord.com" + "/api/webhooks/" + "123456789012345678/" + rep(MIXED + "_-", 68)],
+    noMatch: [
+      "https://" + "discord.com" + "/api/webhooks/" + "123456789012345678/" + rep(MIXED + "_-", 40),
+      "https://" + "discord.com" + "/api/webhooks/" + "12345678/" + rep(MIXED + "_-", 68),
+      UUID,
+    ],
+  },
+  "stripe-key": {
+    match: ["sk_" + "live_" + rep(MIXED, 24)],
+    noMatch: ["sk_" + "test_" + rep(MIXED, 24), "sk_" + "live_" + rep(MIXED, 12), UUID],
+  },
+  "npm-token": {
+    match: ["npm" + "_" + rep(MIXED, 36)],
+    noMatch: ["npm" + "_" + rep(MIXED, 35), "pypi-" + rep(MIXED, 36), UUID],
+  },
+  "twilio-key": {
+    match: ["S" + "K" + rep("a1b2c3d4e5f6", 32)],
+    noMatch: ["S" + "K" + rep("a1b2c3d4e5f6", 31), "A" + "C" + rep("a1b2c3d4e5f6", 32), GIT_SHA],
+  },
+  "telegram-bot-token": {
+    match: ["123456789" + ":" + rep(MIXED + "_-", 35)],
+    noMatch: ["123456789" + ":" + rep(MIXED + "_-", 34), "1234567" + ":" + rep(MIXED + "_-", 35), UUID],
+  },
+  jwt: {
+    match: ["eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30)],
+    noMatch: [
+      "eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30),
+      "eyJ" + rep(MIXED, 5) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30),
+      UUID,
+    ],
+  },
+  "openrouter-key": {
+    match: ["sk-" + "or-v1-" + rep("0a1b2c3d4e5f6789", 64)],
+    noMatch: [
+      "sk-" + "or-v1-" + rep("0a1b2c3d", 63),
+      "sk-" + "or-v1-" + rep("0A1B2C3D4E5F6789", 64),
+      "keys start with " + "sk-or-v1-" + " and are shown once",
+      UUID,
+    ],
+  },
+  "replicate-token": {
+    match: ["r8" + "_" + rep(MIXED, 37)],
+    noMatch: ["r8" + "_" + rep(MIXED, 29), "r8" + "_" + rep(MIXED, 38), "const r8_config = load(r8_model_version);", UUID],
+  },
+  "huggingface-token": {
+    match: ["hf" + "_" + rep(MIXED, 34)],
+    noMatch: [
+      "from huggingface_hub import hf_hub_download",
+      "hf" + "_" + rep(MIXED, 29),
+      UUID,
+    ],
+  },
+  "sendgrid-key": {
+    match: ["SG" + "." + rep(MIXED + "_-", 22) + "." + rep(MIXED + "_-", 43)],
+    noMatch: [
+      "SG" + "." + rep(MIXED, 22) + "." + rep(MIXED, 20),
+      "SG" + "." + rep(MIXED + "_-", 22) + "." + rep(MIXED + "_-", 44),
+      "We moved the account to SG. Billing stays in the EU.",
+      UUID,
+    ],
+  },
+  "curl-user-password": {
+    match: ["curl -u " + "admin:" + rep(MIXED, 18) + " https://api.internal/v1/jobs"],
+    noMatch: [
+      "curl -u admin https://api.internal/v1/jobs",
+      "curl -u \"$USER:$PASS\" https://api.internal",
+      "curl -u admin:<password> https://api.internal",
+      UUID,
+    ],
+  },
+  "bearer-token": {
+    match: ["Authorization: " + "Bearer " + rep(MIXED + "._~", 40)],
+    noMatch: [
+      "Authorization: Bearer $TOKEN",
+      "Authorization: Bearer <token>",
+      "Authorization: Basic " + rep(MIXED, 30),
+      UUID,
+    ],
+  },
+  "url-credentials": {
+    match: ["DATABASE_URL=" + "postgres://" + "admin:" + rep(MIXED, 12) + "@" + "db.internal:5432/app"],
+    noMatch: [
+      "https://" + "admin@" + "example.com/path",
+      "postgres://" + "admin:" + rep(MIXED, 4) + "@" + "db.internal:5432/app",
+      UUID,
+    ],
+  },
+  "generic-secret": {
+    match: [`const apiKey = "${rep(MIXED, 32)}";`, `"client_secret": "${rep(MIXED, 24)}"`],
+    noMatch: [
+      `apiKey = "your_api_key_goes_here"`,
+      `token = '\${SECRET_FROM_VAULT_NAME}'`,
+      `"apiKeyHelper": "/usr/local/bin/fetch-anthropic-key.sh"`,
+      UUID,
+    ],
+  },
+};
+
+/** First true-positive sample of a rule, for tests that need one fake token. */
+export const samples: Record<string, string> = Object.fromEntries(
+  Object.entries(RULE_SAMPLES).map(([id, entry]) => [id, entry.match[0]!]),
+);

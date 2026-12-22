@@ -140,7 +140,7 @@
           "additionalProperties": false,
           "properties": {
             "no-secrets": {
-              "description": "A credential is written in a skill, .mcp.json, settings or .claude Markdown file. Default: error.",
+              "description": "A credential is written in a skill, a settings file or a .claude Markdown file. Default: error.",
               "type": [
                 "string",
                 "array"
@@ -211,6 +211,41 @@
             },
             "skill/too-long": {
               "description": "The SKILL.md body is longer than maxLines (default 500): move detail into bundled files. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/invalid-json": {
+              "description": ".mcp.json is not valid JSON, so no server in it loads. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/schema": {
+              "description": "A server entry has neither command nor url, or a field has the wrong type. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/hard-coded-secret": {
+              "description": "A credential is written into .mcp.json; reference an environment variable with ${VAR} instead. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/command-not-found": {
+              "description": "A server command is not on PATH on this machine (npx, uvx and docker are not checked). Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "mcp/insecure-url": {
+              "description": "A server url uses http:// or ws:// for a host other than localhost, so traffic and tokens are not encrypted. Default: warning.",
               "type": [
                 "string",
                 "array"

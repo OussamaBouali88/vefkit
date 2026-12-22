@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -7,6 +7,7 @@ import { parseLintConfig } from "../src/config.js";
 import { discover } from "../src/lint/discover.js";
 import { runRules, type LintEnvironment } from "../src/lint/engine.js";
 import { parseFrontmatter } from "../src/lint/frontmatter.js";
+import { JsonSyntaxError, member, parseJsonTree } from "../src/lint/json.js";
 import { codeSpans, headings, markdownLines, relativeLinks, withoutCodeSpans } from "../src/lint/markdown.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 
@@ -19,7 +20,12 @@ const FIXTURES = path.join(process.cwd(), "test", "fixtures", "lint");
 // assembled at runtime so no token-shaped string sits in the repository
 const FAKE_TOKEN = "ghp" + "_" + "aB3dE6gH9".repeat(4);
 /** Programs the fixtures treat as installed: PATH points at an injected folder. */
-export const FIXTURE_ENV: LintEnvironment = {};
+const FIXTURE_BIN = path.resolve("/fixture-bin");
+export const FIXTURE_ENV: LintEnvironment = {
+  env: { PATH: [FIXTURE_BIN, path.resolve("/fixture-empty")].join(":") },
+  platform: "linux",
+  exists: (abs) => (abs.startsWith(FIXTURE_BIN) ? abs === path.join(FIXTURE_BIN, "node") : existsSync(abs)),
+};
 
 /** Copies a fixture project to a temp folder and fills in the placeholders. */
 function materialize(dir: string): string {
@@ -139,6 +145,60 @@ test("frontmatter reader: values, block scalars, nested keys and problems", () =
   const bad = parseFrontmatter(['---', 'name: "open', "\tkey: tab", "a: b: c", "name: twice", "- item", "---"].join("\n"))!;
   assert.deepEqual(bad.problems.map((p) => p.line), [2, 3, 4, 5, 6]);
   assert.deepEqual(parseFrontmatter("---\nname: x\n")!.problems.map((p) => p.line), [1]);
+});
+
+test("JSON reader: positions, and one clear error for each kind of broken file", () => {
+  const text = '{ "a": [1, "two", true, null], "b": { "c": -1.5e3 }, "a": "last" }';
+  const root = parseJsonTree(text);
+  assert.equal(root.type, "object");
+  const a = member(root, "a")!;
+  assert.deepEqual([a.value.type, text.slice(a.value.start, a.value.end)], ["string", '"last"']);
+  const c = member(member(root, "b")!.value, "c")!.value;
+  assert.deepEqual([c.type === "number" && c.value, text.slice(c.start, c.end)], [-1500, "-1.5e3"]);
+  assert.equal(parseJsonTree('\uFEFF"\\u00e9\\n"').type, "string");
+  for (const [source, offset, message] of [
+    ['{"a": 1,}', 8, /trailing comma/],
+    ["[1,]", 3, /trailing comma/],
+    ['{"a" 1}', 5, /expected :/],
+    ['{"a": 1', 7, /missing }/],
+    ['{"a": "x\ny"}', 6, /not closed before the end of the line/],
+    ["{'a': 1}", 1, /expected a "key"/],
+    ['{"a": 01}', 6, /unexpected character/],
+    ['// c\n{}', 0, /comments are not allowed/],
+    ["{} x", 3, /after the JSON value/],
+    ["", 0, /unexpected end/],
+    ["[".repeat(500), 201, /nested too deep/],
+  ] as const) {
+    assert.throws(
+      () => parseJsonTree(source),
+      (err: unknown) => err instanceof JsonSyntaxError && err.offset === offset && message.test(err.message),
+      `${JSON.stringify(source.slice(0, 20))} at ${offset}`,
+    );
+  }
+});
+
+test("mcp/command-not-found uses the injected PATH, also with Windows extensions", () => {
+  const rule = LINT_RULES.find((r) => r.id === "mcp/command-not-found")!;
+  const text = '{"mcpServers":{"a":{"command":"tool"}}}';
+  const file = { abs: path.resolve("/p/.mcp.json"), rel: ".mcp.json", kind: "mcp" as const, text, lines: [text] };
+  const run = (environment: LintEnvironment) => runRules([file], { rules: {} }, [rule], environment).length;
+  assert.equal(run({ env: { PATH: "/a:/b" }, platform: "linux", exists: (abs) => abs === path.join("/b", "tool") }), 0);
+  assert.equal(run({ env: { PATH: "/a:/b" }, platform: "linux", exists: () => false }), 1);
+  assert.equal(run({ env: {}, platform: "linux", exists: () => true }), 1);
+  assert.equal(run({ env: { Path: "C:\\x;C:\\y" }, platform: "win32", exists: (abs) => abs === path.join("C:\\y", "tool.CMD") }), 0);
+});
+
+test("mcp/hard-coded-secret still reads a file that is not valid JSON, and never prints the value", () => {
+  const rule = LINT_RULES.find((r) => r.id === "mcp/hard-coded-secret")!;
+  const text = `{ "mcpServers": { "a": { "env": { "T": "${FAKE_TOKEN}" }, } } }`;
+  const file = { abs: path.resolve("/p/.mcp.json"), rel: ".mcp.json", kind: "mcp" as const, text, lines: [text] };
+  const findings = runRules([file], { rules: {} }, [rule]);
+  assert.equal(findings.length, 1);
+  assert.ok(!findings[0]!.message.includes(FAKE_TOKEN));
+  const valid = { ...file, text: text.replace(", }", " }"), lines: [text.replace(", }", " }")] };
+  const message = runRules([valid], { rules: {} }, [rule])[0]!.message;
+  assert.match(message, /in env\.T; write "\$\{T\}"/);
+  assert.ok(!message.includes(FAKE_TOKEN));
 });
 
 test("markdown helpers: fences, code spans, headings and links", () => {

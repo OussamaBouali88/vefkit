@@ -534,6 +534,11 @@ CLAUDE.md
 | `skill/vague-description` | warning | The description is under 40 characters (`minLength`) or never says when to use the skill. |
 | `skill/broken-link` | error | A relative link, or a bundled file named in inline code (`scripts/…`, `references/…`, `assets/…`), does not exist. |
 | `skill/too-long` | warning | The body after the frontmatter has more lines than `maxLines` (default 500). |
+| `mcp/invalid-json` | error | `.mcp.json` does not parse; the finding carries the line and column of the first error. |
+| `mcp/schema` | error | A server has neither `command` nor `url`, a `url` without `type`, an unknown `type`, or a field of the wrong type (`command`, `args`, `env`, `url`, `headers`). |
+| `mcp/hard-coded-secret` | error | A string in `.mcp.json` (`env`, `headers`, `args` or anywhere else) matches a secret rule. The message names the field and suggests `${VAR}`; the value is never printed. |
+| `mcp/command-not-found` | warning | A server `command` is not on `PATH`, or a relative command path does not exist. `npx`, `uvx`, `docker` and values with `${VAR}` are not checked. |
+| `mcp/insecure-url` | warning | A server `url` uses `http://` or `ws://` for a host other than `localhost`, `127.x.x.x`, `[::1]` or `*.localhost`. |
 
 Notes on the memory rules:
 
@@ -569,6 +574,16 @@ Notes on the skill rules:
 - `skill/vague-description` looks for trigger wording such as "Use when",
   "before", "after" or "asks", or a `when_to_use` field. It is a hint, not a
   judgement of the text.
+
+Notes on the `.mcp.json` rules:
+
+- The file shape, the server types (`stdio`, `http`, `sse`, `ws`) and the
+  `${VAR}` and `${VAR:-default}` expansion follow the
+  [Claude Code MCP docs](https://code.claude.com/docs/en/mcp), checked on
+  2026-12-22.
+- `mcp/command-not-found` describes the machine it runs on. A command that is
+  missing in CI can still exist on your laptop, so the rule is a warning;
+  switch it off in CI if it only adds noise there.
 
 ### Lint configuration
 

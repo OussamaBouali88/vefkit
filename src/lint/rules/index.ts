@@ -1,7 +1,8 @@
 import type { LintRule } from "../types.js";
+import { MCP_RULES } from "./mcp.js";
 import { MEMORY_RULES } from "./memory.js";
 import { noSecrets } from "./no-secrets.js";
 import { SKILL_RULES } from "./skill.js";
 
 /** Every built-in lint rule, in the order the README lists them. */
-export const LINT_RULES: readonly LintRule[] = [noSecrets, ...MEMORY_RULES, ...SKILL_RULES];
+export const LINT_RULES: readonly LintRule[] = [noSecrets, ...MEMORY_RULES, ...SKILL_RULES, ...MCP_RULES];

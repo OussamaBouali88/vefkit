@@ -8,6 +8,11 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit lint` rules for `.mcp.json`: `mcp/invalid-json` (with line and
+  column), `mcp/schema` (a server without `command` or `url`, a `url` without
+  `type`, wrong field types), `mcp/hard-coded-secret` (a credential in `env`,
+  `headers`, `args` or any other value, with a `${VAR}` suggestion and a
+  redacted preview), `mcp/command-not-found` and `mcp/insecure-url` (#15).
 - `vefkit lint` rules for skills: `skill/frontmatter` (missing or unreadable
   frontmatter, no `name` or `description`, description over 1,024 characters),
   `skill/name-mismatch` (not kebab-case, over 64 characters, or different from

@@ -167,6 +167,10 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- A new workflow installs the packed tarball into an empty folder on Debian 12,
+  Ubuntu 22.04, Alpine, macOS and Windows (Node 20 to 24) and through `npx`,
+  runs `vefkit --version` and a dry run, and fails if the install pulls in any
+  other package (#71).
 - CI runs the README quickstart end to end against the packed tarball
   (`scripts/quickstart-smoke.sh`): install, `vefkit init`, a dry run, a commit,
   and a run blocked by a fake token. The script also fails when the install

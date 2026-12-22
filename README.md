@@ -4,6 +4,7 @@ Archive your AI sessions into git, and block any secret before a single file is 
 
 [![npm version](https://img.shields.io/npm/v/%40vefkhq%2Fvefkit)](https://www.npmjs.com/package/@vefkhq/vefkit)
 [![CI](https://github.com/VefkHQ/vefkit/actions/workflows/ci.yml/badge.svg)](https://github.com/VefkHQ/vefkit/actions/workflows/ci.yml)
+[![Install smoke](https://github.com/VefkHQ/vefkit/actions/workflows/install-smoke.yml/badge.svg)](https://github.com/VefkHQ/vefkit/actions/workflows/install-smoke.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Node 20+](https://img.shields.io/badge/node-20%2B-brightgreen)](package.json)
 [![zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](package.json)
@@ -30,7 +31,11 @@ and project directories. A git archive makes it searchable, diffable and backed
 up. The catch is that session logs are exactly where API keys get pasted.
 `vefkit archive` is the copy-and-commit step with a seatbelt.
 
-- Zero runtime dependencies, Node 20+
+- Zero runtime dependencies: runs wherever Node 20+ runs. An
+  [install test](https://github.com/VefkHQ/vefkit/actions/workflows/install-smoke.yml)
+  installs the packed tarball on Debian 12, Ubuntu 22.04, Alpine and macOS and
+  through `npx`, and fails if the install pulls in any other package. Windows
+  runs in the same test but is not required to pass yet
 - Sources are read-only: vefkit never modifies or deletes anything in them
 - A secret blocks the whole run before a single file is copied, and each
   finding links to the provider page where you rotate the key

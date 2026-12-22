@@ -14,7 +14,7 @@ import {
 import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { createExcludeMatcher, formatSize, isProtectedPath, type ExcludeMatcher } from "./exclude.js";
-import { scanFile, type SecretFinding } from "./secrets.js";
+import { scanFile, scanText, SECRET_RULES, type SecretFinding } from "./secrets.js";
 import { planSessions, type SessionInput } from "./session-plan.js";
 
 /** An archive destination passes through a symlink. Not a ConfigError: the CLI maps it to exit code 3. */
@@ -407,4 +407,29 @@ export function applyPlan(config: ArchiveConfig, plans: readonly SourcePlan[]): 
       utimesSync(file.dest, srcStat.atime, srcStat.mtime);
     }
   }
+}
+
+/**
+ * Secrets in the names of files that are about to be added or changed. A path
+ * is committed and pushed like content, so it is checked like content. `file`
+ * holds the path with every match masked, safe to print. Allow markers do not
+ * apply to a name.
+ */
+export function scanNames(
+  plans: readonly SourcePlan[],
+  isAllowed: (repoRel: string) => boolean = () => false,
+): FileFindings[] {
+  const out: FileFindings[] = [];
+  for (const plan of plans) {
+    for (const file of [...plan.add, ...plan.modify]) {
+      if (isAllowed(file.rel)) continue;
+      const name = file.rel.replace(/[\r\n]+/g, " ");
+      const findings = scanText(name, SECRET_RULES, false);
+      if (findings.length === 0) continue;
+      let masked = name;
+      for (const rule of SECRET_RULES) masked = masked.replace(rule.regex, "********");
+      out.push({ rel: file.rel, file: masked, findings });
+    }
+  }
+  return out;
 }

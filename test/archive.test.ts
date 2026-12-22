@@ -350,6 +350,28 @@ test("a NUL byte in a note does not switch the scan off: the token still blocks 
   assert.ok(!existsSync(path.join(repo, "notes/export.md")));
 });
 
+test("a secret in a file or folder name blocks the run and is never printed", () => {
+  write(path.join(notes, `export-${FAKE_TOKEN}.md`), "nothing secret inside\n");
+  write(path.join(notes, `dir-${FAKE_TOKEN} vefkit-allow`, "plain.md"), "nothing secret inside\n");
+  for (const dryRun of [true, false]) {
+    lines = [];
+    const result = runArchive(config, { dryRun, verbose: true }, log);
+    assert.equal(result.status, "blocked");
+    assert.deepEqual(result.secrets.map((s) => s.findings[0]?.rule), ["github-token", "github-token"]);
+    assert.ok(lines.some((l) => l.includes("2 files with a secret in the file or folder name")));
+    assert.ok(lines.some((l) => l.includes("notes/export-********.md")));
+    assert.ok(!lines.join("\n").includes(FAKE_TOKEN));
+    assert.ok(!existsSync(path.join(repo, "notes")));
+    assert.equal(git("status", "--porcelain"), "");
+  }
+  // allowSecrets stays the explicit way to accept a path
+  lines = [];
+  const allowed = runArchive({ ...config, allowSecrets: ["export-*.md", "dir-*/"] }, {}, log);
+  assert.equal(allowed.status, "blocked"); // the folder pattern does not cover the file in it
+  const both = runArchive({ ...config, allowSecrets: ["export-*.md", "dir-*/**"] }, {}, log);
+  assert.equal(both.status, "committed");
+});
+
 test("a secret that reached a target folder by hand is caught and unstaged", () => {
   runArchive(config, {}, log);
   // same size and content in source, so the plan sees nothing; only git does

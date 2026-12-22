@@ -388,7 +388,9 @@ mode bits do not apply, mode handling is skipped.
 
 Every new or changed file is scanned **before it is copied**. If anything is
 found, nothing is copied, nothing is committed, and you get the file, the line
-and the kind of secret, with the value redacted:
+and the kind of secret, with the value redacted. File and folder names are
+checked with the same rules, because a name is committed too; a name that
+holds a secret blocks the run and is shown masked:
 
 ```text
 ✗ Secret scan blocked the commit: 1 finding in 1 file.

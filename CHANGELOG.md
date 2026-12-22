@@ -114,6 +114,10 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Security
 
+- `vefkit archive` checks file and folder names with the secret rules. A token
+  in a name (an export called after its key, a pasted URL as a folder) was
+  committed and pushed without a finding. Such a run is now blocked before the
+  plan is printed, and the name is shown masked.
 - `vefkit-allow` and `vefkit-allow-next-line` are ignored in generated session
   pages and their indexes. Transcript text is written by the agent, tools and
   fetched pages, so a marker in it could exempt a credential on the same or the

@@ -8,6 +8,7 @@ import {
   applyPlan,
   createAllowMatcher,
   planArchive,
+  scanNames,
   scanPlan,
   type FileFindings,
   type SkippedEntry,
@@ -238,6 +239,24 @@ export function runArchive(
   if (options.dryRun) log("Dry run: nothing will be copied, committed or pushed.");
   if (pulled && config.mirror) {
     log('! "mirror": true removes files that exist only on the other machine; use "mirror": false or per-machine "to" folders (see README "Two machines").');
+  }
+  // 0. A file or folder name is committed too. Check the names first, so the
+  //    plan below never prints one that holds a secret.
+  const named = scanNames(plans, createAllowMatcher(config));
+  if (named.length) {
+    log("");
+    log(`✗ Secret scan blocked the commit: ${plural(named.length, "file")} with a secret in the file or folder name.`);
+    for (const file of named.slice(0, LIST_LIMIT)) {
+      log(`  ${file.file}`);
+      for (const f of file.findings) log(`    name: ${f.description} [${f.rule}]  ${f.preview}`);
+    }
+    if (named.length > LIST_LIMIT) log(`  … ${named.length - LIST_LIMIT} more`);
+    log("");
+    log("  Nothing was copied or committed. Rename the file or folder in the source,");
+    log(`  or add it to "archive.exclude" in your config. Rotate the secret if it is real.`);
+    result.secrets = named;
+    result.status = "blocked";
+    return result;
   }
   printPlans(log, plans, options.verbose ?? false);
 

@@ -167,6 +167,9 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- CI fails a pull request that changes a file under `src/` without a line in
+  `CHANGELOG.md`, and says what to add. `changelog: none` on a line of its own
+  in the pull request description skips the check (#144).
 - Dependabot opens weekly update pull requests for the GitHub Actions the
   workflows use and for the development dependencies (#32).
 - CI prints what `npm pack` would publish and fails when anything outside

@@ -62,7 +62,10 @@ node /path/to/vefkit/dist/cli.js scan ~/Documents/some-notes   # the scan on its
 - **Every behaviour change comes with a test** and, if users can see it, a line
   in `CHANGELOG.md` under "Unreleased" and an update to the README. End the
   CHANGELOG line with your handle and the pull request, for example
-  `By @you in #123.`, so the release notes can credit you.
+  `By @you in #123.`, so the release notes can credit you. CI fails a pull
+  request that changes `src/` without touching `CHANGELOG.md`
+  (`scripts/check-changelog.mjs`); for a change users cannot see, such as a
+  refactor, put `changelog: none` on a line of its own in the description.
 - TypeScript is `strict`. No `any`, no `// @ts-ignore`.
 - **Pin every GitHub Action to a full commit SHA**, with the version in a trailing
   comment, for example `uses: actions/checkout@<40-character SHA> # v4.4.0`.

@@ -195,6 +195,8 @@ release notes can credit its author.
 
 ### Changed
 
+- Dependabot no longer proposes major updates of `@types/node`: vefkit supports
+  Node 20, and newer types describe APIs that Node 20 does not have.
 - `memory/duplicate-heading` and `skill/frontmatter-whitespace` are advisory
   (no vendor document behind them) and now off by default; give them a severity
   under `lint.rules` to keep them (#72).

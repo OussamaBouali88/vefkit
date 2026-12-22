@@ -87,3 +87,14 @@ test("every FAQ answer is short and links to a README section that exists", () =
   }
   assert.match(faq, /"!\*\.jsonl"/);
 });
+
+test("Dependabot does not propose a major @types/node: the types must match the oldest supported Node", () => {
+  const config = readFileSync(".github/dependabot.yml", "utf8");
+  const npm = config.slice(config.indexOf('package-ecosystem: "npm"'));
+  assert.match(npm, /\n {4}ignore:\n(?: {6}#.*\n)* {6}- dependency-name: "@types\/node"\n {8}update-types: \["version-update:semver-major"\]\n/);
+  const pkg = JSON.parse(readFileSync("package.json", "utf8")) as { engines: { node: string }; devDependencies: Record<string, string> };
+  // the installed types are not newer than two majors above the minimum, and never below it
+  const minimum = Number(/\d+/.exec(pkg.engines.node)![0]);
+  const types = Number(/\d+/.exec(pkg.devDependencies["@types/node"]!)![0]);
+  assert.ok(types >= minimum && types <= minimum + 2, `@types/node ${types} against Node >=${minimum}`);
+});

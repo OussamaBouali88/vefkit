@@ -8,6 +8,10 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- Secret rule `aws-secret-key`: an AWS secret access key (40 characters) is
+  reported when the line names it (`aws_secret_access_key`,
+  `AWS_SECRET_ACCESS_KEY`, `SecretAccessKey`, `secret_access_key`), quoted or
+  not. Only the value is redacted (#128).
 - `vefkit archive --only <name>` runs only the sources whose `area` or `to` is
   that name; the flag is repeatable. The other sources are not planned,
   scanned, copied, staged or pruned by mirror mode, and the default commit

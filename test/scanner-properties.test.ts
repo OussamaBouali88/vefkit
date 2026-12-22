@@ -37,10 +37,12 @@ function buildSamples(): Record<string, Sample> {
   const urlPassword = rep(MIXED, 16);
   const genericValue = rep(MIXED, 24);
   const discordToken = rep(MIXED + "_-", 68);
+  const awsSecret = rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40);
   const raw: Record<string, { text: string; secret?: string }> = {
     "private-key": { text: `-----BEGIN ${"RSA"} PRIVATE KEY-----` },
     "aws-access-key": { text: "AKIA" + rep("Q7ZX2M4N", 16) },
     "github-token": { text: "ghp" + "_" + rep(MIXED, 36) },
+    "aws-secret-key": { text: "aws_secret_" + "access_key = " + awsSecret, secret: awsSecret },
     "anthropic-key": { text: "sk-" + "ant-" + "api03-" + rep(MIXED, 40) },
     "openai-key": { text: "sk-" + "proj-" + rep(MIXED, 40) },
     "google-api-key": { text: "AIza" + rep(MIXED, 35) },

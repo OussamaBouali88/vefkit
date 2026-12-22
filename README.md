@@ -438,7 +438,7 @@ holds a secret blocks the run and is shown masked:
     - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.
 ```
 
-Detected: private key blocks, AWS access keys, GitHub tokens, Anthropic and
+Detected: private key blocks, AWS access keys, AWS secret access keys, GitHub tokens, Anthropic and
 OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, npm
 tokens, Twilio API key SIDs, Telegram bot tokens, JWTs, passwords inside
 URLs, and hard-coded

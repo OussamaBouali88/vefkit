@@ -12,6 +12,7 @@ const samples: Record<string, string> = {
   "private-key": `-----BEGIN ${"RSA"} PRIVATE KEY-----`,
   "aws-access-key": "AKIA" + rep("Q7ZX2M4N", 16),
   "github-token": "ghp" + "_" + rep(MIXED, 36),
+  "aws-secret-key": "aws_secret_" + "access_key = " + rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40),
   "anthropic-key": "sk-" + "ant-" + "api03-" + rep(MIXED, 40),
   "openai-key": "sk-" + "proj-" + rep(MIXED, 40),
   "google-api-key": "AIza" + rep(MIXED, 35),
@@ -304,4 +305,37 @@ test("generic-secret: a key name may have 64 characters on each side of the keyw
   // a "." or "-" starts a new word, so a long dotted name is still matched from its last part
   assert.deepEqual(rules(64, 0, `${"c".repeat(80)}.`), ["generic-secret"]);
   assert.deepEqual(rules(64, 0, `${"c".repeat(80)}-`), ["generic-secret"]);
+});
+
+test("aws-secret-key: found next to its name in credentials, env and JSON form, and nowhere else", () => {
+  const value = rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40);
+  const found = [
+    `aws_secret_access_key = ${value}`,
+    `AWS_SECRET_ACCESS_KEY=${value}`,
+    `export AWS_SECRET_ACCESS_KEY="${value}"`,
+    `"SecretAccessKey": "${value}",`,
+    `secret_access_key: '${value}'`,
+    // a value may start with "/", which must not be read as a file path
+    `aws_secret_access_key = "/${value.slice(1)}"`,
+  ];
+  for (const line of found) {
+    const findings = scanText(line);
+    assert.deepEqual(findings.map((f) => f.rule), ["aws-secret-key"], line);
+    // only the value is redacted; the name is not part of the preview
+    assert.equal(findings[0]!.preview, `${value.slice(0, 4).replace(/^./, line.includes('"/') ? "/" : value[0]!)}******** (40 chars)`, line);
+    assert.ok(!findings[0]!.preview.includes("secret"), line);
+  }
+  const clean = [
+    `checksum: ${value}`,
+    `commit ${rep("0123456789abcdef", 40)}`,
+    `aws_secret_access_key = <your-secret-key>`,
+    `aws_secret_access_key = ${"x".repeat(40)}`,
+    `aws_secret_access_key = ${value}${value}`,
+    `AWS_SECRET_ACCESS_KEY=\${AWS_SECRET_ACCESS_KEY}`,
+  ];
+  for (const line of clean) assert.deepEqual(scanText(line), [], line);
+
+  // a credentials block: both halves are reported, each by its own rule
+  const block = ["[default]", `aws_access_key_id = ${samples["aws-access-key"]!}`, `aws_secret_access_key = ${value}`].join("\n");
+  assert.deepEqual(scanText(block).map((f) => [f.rule, f.line]), [["aws-access-key", 2], ["aws-secret-key", 3]]);
 });

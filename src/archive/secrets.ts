@@ -51,6 +51,16 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
   },
   {
+    // The secret half has no prefix: 40 characters of A-Z a-z 0-9 / +. It is
+    // only matched next to its name, as a credentials file, an env file or a
+    // JSON response writes it.
+    id: "aws-secret-key",
+    description: "AWS secret access key",
+    regex: /secret_?access_?key["']?\s*[:=]\s*["']?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])/gi,
+    group: 1,
+    rotate: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
+  },
+  {
     id: "github-token",
     description: "GitHub token",
     regex: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/g,
@@ -194,7 +204,10 @@ export function scanText(
       rule.regex.lastIndex = 0;
       for (const m of line.matchAll(rule.regex)) {
         const secret = m[rule.group ?? 0] ?? m[0];
-        if (rule.group !== undefined && (looksLikePlaceholder(secret) || looksLikeReference(secret))) continue;
+        if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
+        // only the catch-all rule reads a path or a variable name as "not a secret";
+        // a value matched by its own format (an AWS secret key may start with "/") is one
+        if (rule.id === "generic-secret" && looksLikeReference(secret)) continue;
         // report each secret once per line, by the most specific rule
         if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) continue;
         seen.add(secret);

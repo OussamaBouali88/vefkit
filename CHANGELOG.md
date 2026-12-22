@@ -4,6 +4,9 @@ All notable changes to vefkit are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+An entry that came from a pull request ends with `By @user in #PR.`, so the
+release notes can credit its author.
+
 ## [Unreleased]
 
 ### Added
@@ -99,9 +102,10 @@ All notable changes to vefkit are listed here. The format follows
   before the first push, linked from the quickstart (#105).
   By @ozgurdayanir in #183.
 - `vefkit rules` lists the built-in secret rules as aligned text, or as JSON
-  with each rule's pattern (`--format json`).
+  with each rule's pattern (`--format json`). By @mydd7 in #65.
 - `vefkit init --force` overwrites an existing JSON config and leaves
   JavaScript configs alone. `init` now hints when the folder is not a git repo yet.
+  By @mydd7 in #64.
 - `vefkit index` writes a browsable `INDEX.md` at the archive root, grouped by
   area with the newest entries first. Use `vefkit archive --index` to include
   it in the same commit as the archived files (#110). By @okanerturan in #175.
@@ -112,7 +116,7 @@ All notable changes to vefkit are listed here. The format follows
   with a message naming the repo and what to do; `--dry-run --pull` only says
   that it would pull. Mirror mode's caveat (a pulled file that is not in this
   machine's sources is deleted) is documented under "Two machines" in the
-  README (#134).
+  README (#134). By @OussamaBouali88 in #174.
 - `vefkit archive` converts Antigravity transcripts and selected OpenCode 2.x
   and Meta Muse Code CLI exports to Markdown. Set `sessionFormat` on each
   Markdown source. Existing Claude Code configs keep working. By @okanerturan in #176.
@@ -123,7 +127,7 @@ All notable changes to vefkit are listed here. The format follows
   JSONL sessions after cleanup (#37). By @okanerturan in #168.
 - Secret scan now includes official vendor rotation/revocation links (`rotate`)
   on built-in provider rules, printed once per rule after findings in both
-  `vefkit archive` and `vefkit scan` (#139).
+  `vefkit archive` and `vefkit scan` (#139). By @AmmarJamil23 in #167.
 - `vefkit scan --gitignore` adds each scanned folder's root `.gitignore`
   patterns to that folder's excludes, counting those files as
   `ignored by .gitignore` in the skipped summary. It is off by default, since
@@ -137,9 +141,9 @@ All notable changes to vefkit are listed here. The format follows
   whether a `.gitignore` line names them directly or ignores the folder holding
   them, while `.git` metadata is never walked. Only 1 MB of `.gitignore` is read;
   a larger or unreadable one is not applied and is reported in the output
-  (#140, #155).
+  (#140, #155). By @OussamaBouali88 in #155.
 - Secret scan now detects Discord webhook URLs (`discord-webhook`), redacting
-  only the token portion (#100).
+  only the token portion (#100). By @AmmarJamil23 in #157.
 - `vefkit init <folder>...` writes a config with those folders as sources, so
   `vefkit archive --dry-run` works right after it. Folders inside the home
   directory are written as `~/...`. Without arguments `init` behaves as before.
@@ -158,7 +162,7 @@ All notable changes to vefkit are listed here. The format follows
   (#68). By @okanerturan in #169.
 - `vefkit` now suggests the closest command on a typo: `vefkit archvie` prints
   `Did you mean "archive"?` before the help, when the edit distance is at most
-  2 or at most a third of the typed length (#101).
+  2 or at most a third of the typed length (#101). By @OussamaBouali88 in #154.
 
 - A JSON Schema for `vefkit.config.json` (`schema/vefkit.config.schema.json`,
   shipped in the package). `vefkit init` writes a `$schema` line that points to
@@ -167,6 +171,9 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- Release notes: `.github/release.yml` groups merged pull requests by label and
+  leaves out bot accounts, and the entries under "Unreleased" that came from a
+  pull request name their author (#53).
 - An "Add a secret rule" issue form, and an "Adding a secret rule" section in
   CONTRIBUTING.md that walks through `npm-token` (#25).
 - A dev container (`.devcontainer/devcontainer.json`, official Node 22 image,
@@ -202,7 +209,7 @@ All notable changes to vefkit are listed here. The format follows
 - Package metadata: expanded the npm `keywords` for discoverability (adding
   `claude-code`, `ai-agents`, `secret-scanning`, `secrets`, `session-archive`,
   `developer-tools`, `agents` and `zero-dependency`) and pointed `homepage` at
-  the repository instead of the README anchor.
+  the repository instead of the README anchor. By @OussamaBouali88 in #151.
 - **Breaking:** some files are now hard excludes that no config can override:
   `.git` entries (a folder *or* a worktree/submodule gitfile), `.env`/`.env.*`
   (except `.env.example`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*` and
@@ -210,7 +217,7 @@ All notable changes to vefkit are listed here. The format follows
   a protected file with a `!` pattern (for example `!*.pem`): those configs now
   fail with a config error instead of archiving the file. Protected files are
   marked `protected` in verbose output. Hard excludes apply to `vefkit archive`
-  only; `vefkit scan` keeps looking at those files.
+  only; `vefkit scan` keeps looking at those files. By @OussamaBouali88 in #113.
 - `vefkit archive` now stops with a configuration error (exit code `2`, was `3`)
   when none of the source folders exist. The message names the config file,
   lists the missing folders once, points out an unedited `vefkit init` starter
@@ -242,7 +249,7 @@ All notable changes to vefkit are listed here. The format follows
 - Unknown keys in `archive` and `archive.sources[]` are now a config error with
   a `did you mean` hint, instead of being silently ignored.
 
-### Security
+### Security By @mydd7 in #62.
 
 - File names are printed on one line with control characters shown as visible
   escapes (`\n`, `\x1b`, `\u2028` and so on) in the output of `vefkit scan`,
@@ -270,19 +277,19 @@ All notable changes to vefkit are listed here. The format follows
   and are now counted on the plan line beside excluded files. Before any copy or
   mirror deletion, vefkit `lstat`s every existing path component below the
   archive repo root and stops with exit code `3` if one is a symlink, naming the
-  link to remove; nothing is written or deleted through it (#77).
+  link to remove; nothing is written or deleted through it (#77). By @OussamaBouali88 in #173.
 - **Breaking:** `.npmrc`, `.netrc`, `*.keystore` and `.ssh` are now hard excludes,
   so a `!` pattern in `archive.exclude` can no longer re-include them. A source
   whose path contains a `.git` or `.ssh` folder at any depth is a config error,
   and on Windows the names `.git.` and `.git ` (trailing dot/space) are treated
   as `.git`. Hard excludes still apply to `vefkit archive` only; `vefkit scan`
-  keeps looking at these names.
+  keeps looking at these names. By @OussamaBouali88 in #149.
 - Gzip files are scanned inside: `notes.md.gz` with a token in it blocks the
   run like a plain file would. Unpacking stops at `archive.maxFileSize`; a
   larger or corrupt gzip, and any binary file, is archived with a notice that
   it was not scanned, listed in the run output (with `--verbose`, file by
   file). Archive formats (`*.tar`, `*.tgz`, `*.bz2`, `*.xz`, `*.7z`, `*.rar`)
-  are now in the built-in excludes.
+  are now in the built-in excludes. By @viftode4 in #137.
 - Release workflow for npm trusted publishing (GitHub OIDC): versions are
   published from GitHub Actions with no stored npm token, and npm attaches a
   provenance statement that links the package to the commit and workflow run

@@ -48,3 +48,14 @@ test("the secret rule issue form carries its labels, the warning and the require
   for (const type of form.match(/- type: \w+/g) ?? []) assert.match(type, /- type: (markdown|input|textarea|checkboxes|dropdown)$/);
   assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /## Adding a secret rule[\s\S]*npm-token[\s\S]*built from pieces/);
 });
+
+test("release notes are grouped by label, without bot accounts, and CHANGELOG states the credit convention", () => {
+  const config = readFileSync(".github/release.yml", "utf8");
+  assert.match(config, /^changelog:\n {2}exclude:\n {4}authors:\n {6}- dependabot\[bot\]\n/m);
+  const titles = [...config.matchAll(/- title: (.+)/g)].map((m) => m[1]);
+  assert.deepEqual(titles, ["New commands and features", "Fixes", "Docs", "Other changes"]);
+  assert.match(config, /- title: Other changes\n {6}labels:\n {8}- "\*"\n/);
+  const changelog = readFileSync("CHANGELOG.md", "utf8");
+  assert.match(changelog.slice(0, changelog.indexOf("## [Unreleased]")), /`By @user in #PR\.`/);
+  assert.match(readFileSync("CONTRIBUTING.md", "utf8"), /`By @you in #123\.`/);
+});

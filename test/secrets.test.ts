@@ -289,3 +289,19 @@ test("encodings and line endings: the same findings for every decodable file, an
   // gzip of Latin-1 text is opened first and judged the same way
   assert.equal(scanFile(gzipSync(Buffer.from("caf\u00e9\n", "latin1")), 1 << 20).unscanned, "not text");
 });
+
+test("generic-secret: a key name may have 64 characters on each side of the keyword, not 65", () => {
+  const value = "q7Rw2Zx9Lm4Tb6Yc1Vn8Kd3Hs5Jf0Pg";
+  const rules = (before: number, after: number, prefix = "") =>
+    scanText(`${prefix}${"a".repeat(before)}token${"b".repeat(after)} = "${value}"`).map((f) => f.rule);
+  assert.deepEqual(rules(64, 64), ["generic-secret"]);
+  assert.deepEqual(rules(64, 0), ["generic-secret"]);
+  assert.deepEqual(rules(0, 64), ["generic-secret"]);
+  // one more character on either side and the name is no longer matched
+  assert.deepEqual(rules(65, 0), []);
+  assert.deepEqual(rules(0, 65), []);
+  assert.deepEqual(rules(65, 65), []);
+  // a "." or "-" starts a new word, so a long dotted name is still matched from its last part
+  assert.deepEqual(rules(64, 0, `${"c".repeat(80)}.`), ["generic-secret"]);
+  assert.deepEqual(rules(64, 0, `${"c".repeat(80)}-`), ["generic-secret"]);
+});

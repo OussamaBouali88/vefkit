@@ -446,6 +446,10 @@ URLs, and hard-coded
 `<token>`, `xxxx…`) are ignored. So are values of such assignments that point
 at a secret instead of being one: a file path, a URL without credentials, a
 `${VAR}` reference or an upper-case variable name such as `ANTHROPIC_API_KEY`.
+The assignment rule reads at most 64 characters of a key name on each side of
+the keyword (`api_key`, `secret`, `token`, `password`, `private_key`), which
+keeps it fast on very long lines: a single unbroken name with more than that
+around the keyword is not matched. A `.` or `-` in the name starts the count again.
 
 When you cannot edit the file (generated exports, vendor docs full of example
 tokens), list it in `archive.allowSecrets`, with the same pattern syntax as

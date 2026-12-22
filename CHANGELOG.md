@@ -151,6 +151,8 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- README states the limit of the `generic-secret` rule: at most 64 characters
+  of a key name on each side of the keyword. Boundary tests pin it down (#136).
 - Portable output: every path vefkit prints or writes in a report (`--format
   json` included) uses `/` on every operating system. A file that is not valid
   UTF-8 and has no UTF-16 BOM (Latin-1, for example) is counted as skipped with

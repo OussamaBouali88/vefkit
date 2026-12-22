@@ -33,6 +33,10 @@ export const skillFrontmatter: LintRule = {
   id: "skill/frontmatter",
   severity: "error",
   description: "SKILL.md needs frontmatter that can be read, with a name and a description",
+  rationale:
+    "The Agent Skills specification requires YAML frontmatter with a name and a description; without them a skill cannot be listed or chosen.",
+  source: "https://agentskills.io/specification",
+  checkedAt: "2026-12-22",
   kinds: SKILL,
   check(file) {
     const fm = parseFrontmatter(file.text);
@@ -63,6 +67,10 @@ export const nameMismatch: LintRule = {
   id: "skill/name-mismatch",
   severity: "error",
   description: "The skill name must be kebab-case and equal to its folder name",
+  rationale:
+    "The specification limits a name to lowercase letters, digits and single hyphens, at most 64 characters, and requires it to equal the folder name.",
+  source: "https://agentskills.io/specification",
+  checkedAt: "2026-12-22",
   kinds: SKILL,
   check(file) {
     const entry = (parseFrontmatter(file.text)?.entries ?? []).find((e) => e.key === "name");
@@ -106,6 +114,10 @@ export const vagueDescription: LintRule = {
   id: "skill/vague-description",
   severity: "warning",
   description: "The description is short or never says when to use the skill, so the model cannot pick it",
+  rationale:
+    "The description is all the model sees when it decides whether to load a skill, so it has to say what the skill does and when to use it.",
+  source: "https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices",
+  checkedAt: "2026-12-22",
   kinds: SKILL,
   check(file, ctx) {
     const fm = parseFrontmatter(file.text);
@@ -131,6 +143,10 @@ export const brokenLink: LintRule = {
   id: "skill/broken-link",
   severity: "error",
   description: "A relative link or a bundled file named in the skill does not exist",
+  rationale:
+    "A skill refers to its bundled files by relative path; a path that does not exist leaves the agent without the detail the skill promised.",
+  source: "https://agentskills.io/specification",
+  checkedAt: "2026-12-22",
   kinds: SKILL,
   check(file, ctx) {
     const lines = markdownLines(file.lines);
@@ -156,6 +172,10 @@ export const skillTooLong: LintRule = {
   id: "skill/too-long",
   severity: "warning",
   description: "The SKILL.md body is longer than maxLines (default 500): move detail into bundled files",
+  rationale:
+    "The specification advises keeping SKILL.md under 500 lines and moving detail into files that are loaded only when needed.",
+  source: "https://agentskills.io/specification",
+  checkedAt: "2026-12-22",
   kinds: SKILL,
   check(file: LintFile, ctx) {
     const max = limit(ctx.options, "maxLines", SKILL_BODY_LINES);
@@ -172,6 +192,9 @@ export const frontmatterWhitespace: LintRule = {
   id: "skill/frontmatter-whitespace",
   severity: "warning",
   description: "Trailing whitespace in the SKILL.md frontmatter, or no newline at the end of the file",
+  rationale:
+    "Trailing whitespace and a missing final newline change nothing for the agent; they only make diffs noisier.",
+  advisory: true,
   kinds: SKILL,
   check(file) {
     const fm = parseFrontmatter(file.text);

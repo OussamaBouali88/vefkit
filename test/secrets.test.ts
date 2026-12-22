@@ -12,6 +12,7 @@ const samples: Record<string, string> = {
   "private-key": `-----BEGIN ${"RSA"} PRIVATE KEY-----`,
   "aws-access-key": "AKIA" + rep("Q7ZX2M4N", 16),
   "github-token": "ghp" + "_" + rep(MIXED, 36),
+  "aws-secret-key": "aws_secret_" + "access_key = " + rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40),
   "anthropic-key": "sk-" + "ant-" + "api03-" + rep(MIXED, 40),
   "openai-key": "sk-" + "proj-" + rep(MIXED, 40),
   "google-api-key": "AIza" + rep(MIXED, 35),
@@ -22,6 +23,11 @@ const samples: Record<string, string> = {
   "telegram-bot-token": "123456789" + ":" + rep(MIXED + "_-", 35),
   "discord-webhook":
     "https://" + "discord.com" + "/api/webhooks/" + "123456789012345678/" + rep(MIXED + "_-", 68),
+  "openrouter-key": "sk-" + "or-v1-" + rep("0a1b2c3d4e5f6789", 64),
+  "replicate-token": "r8" + "_" + rep(MIXED, 37),
+  "sendgrid-key": "SG" + "." + rep(MIXED + "_-", 22) + "." + rep(MIXED + "_-", 43),
+  "curl-user-password": "curl -u " + "admin:" + rep(MIXED, 18) + " https://api.internal/v1/jobs",
+  "bearer-token": "Authorization: " + "Bearer " + rep(MIXED + "._~", 40),
   jwt: "eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30),
 };
 
@@ -65,6 +71,15 @@ test("ignores placeholders and prose", () => {
     `The SKELETON crew shipped it`,
     `note S${"K"}${rep("ghij", 32)} is not a key`,
     `standup at 12:34:56 sharp`,
+    `We moved the account to SG. Billing stays in the EU.`,
+    `release SG.1.2 and SG.10.24.3`,
+    `SG.${rep(MIXED, 22)}.${rep(MIXED, 20)}`,
+    `const r8_config = load(r8_model_version);`,
+    `r8_${rep(MIXED, 29)}`,
+    `r8_${rep(MIXED, 38)}`,
+    `keys start with sk-or-v1- and are shown once`,
+    `sk-or-v1-${rep("0a1b2c3d", 31)}`,
+    `sk-or-v1-${rep("0A1B2C3D4E5F6789", 64)}`,
     `connect to localhost:8080 for the dev server`,
     `order 123456789:${rep(MIXED, 20)} shipped`,
     `https://discord.com/api/webhooks/`,
@@ -186,7 +201,16 @@ test("UTF-8 BOM, UTF-16 with a BOM and lone CR give the same findings", () => {
 });
 
 test("no rule backtracks badly on long adversarial input", () => {
-  const inputs = [rep("ab-", 60000), rep("secret-", 30000), rep("a", 180000), rep("x://", 30000)];
+  const inputs = [
+    rep("ab-", 60000),
+    rep("secret-", 30000),
+    rep("a", 180000),
+    rep("x://", 30000),
+    rep("curl -u ", 30000),
+    rep("curl a:", 30000),
+    rep("Authorization: Bearer ", 10000),
+    rep("secret_access_key=", 10000),
+  ];
   for (const text of inputs) {
     for (const rule of SECRET_RULES) {
       const start = performance.now();
@@ -258,4 +282,125 @@ test("generic-secret skips paths, URLs, variable references and variable names, 
   // a URL with a password in it is still found, by the more specific rule
   const withPassword = scanText(`"token_endpoint": "https://deploy:${fake}@login.example.com/token"`);
   assert.deepEqual(withPassword.map((f) => f.rule), ["url-credentials"]);
+});
+
+test("encodings and line endings: the same findings for every decodable file, and Latin-1 is counted as not text", () => {
+  const token = samples["github-token"]!;
+  const text = `first line: caf\u00e9\nkey: ${token}\nlast line`;
+  const utf16 = (bom: number[], bigEndian: boolean) => {
+    const body = Buffer.from(text, "utf16le");
+    if (bigEndian) body.swap16();
+    return Buffer.concat([Buffer.from(bom), body]);
+  };
+  const fixtures: Record<string, Buffer> = {
+    "utf-8": Buffer.from(text),
+    "utf-8 with BOM": Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text)]),
+    "utf-16 LE with BOM": utf16([0xff, 0xfe], false),
+    "utf-16 BE with BOM": utf16([0xfe, 0xff], true),
+    "CRLF": Buffer.from(text.replaceAll("\n", "\r\n")),
+    "lone CR": Buffer.from(text.replaceAll("\n", "\r")),
+  };
+  for (const [name, buf] of Object.entries(fixtures)) {
+    const scan = scanFile(buf, 1 << 20);
+    assert.deepEqual(scan.findings.map((f) => [f.rule, f.line]), [["github-token", 2]], name);
+    assert.equal(scan.unscanned, null, name);
+  }
+  // Latin-1: "é" is the single byte 0xE9, which is not valid UTF-8
+  const latin1 = scanFile(Buffer.from(text, "latin1"), 1 << 20);
+  assert.equal(latin1.unscanned, "not text");
+  assert.deepEqual(latin1.findings.map((f) => [f.rule, f.line]), [["github-token", 2]], "the token is still found");
+  assert.deepEqual(scanFile(Buffer.from("r\u00e9sum\u00e9 notes\n", "latin1"), 1 << 20), { findings: [], unscanned: "not text" });
+  // gzip of Latin-1 text is opened first and judged the same way
+  assert.equal(scanFile(gzipSync(Buffer.from("caf\u00e9\n", "latin1")), 1 << 20).unscanned, "not text");
+});
+
+test("generic-secret: a key name may have 64 characters on each side of the keyword, not 65", () => {
+  const value = "q7Rw2Zx9Lm4Tb6Yc1Vn8Kd3Hs5Jf0Pg";
+  const rules = (before: number, after: number, prefix = "") =>
+    scanText(`${prefix}${"a".repeat(before)}token${"b".repeat(after)} = "${value}"`).map((f) => f.rule);
+  assert.deepEqual(rules(64, 64), ["generic-secret"]);
+  assert.deepEqual(rules(64, 0), ["generic-secret"]);
+  assert.deepEqual(rules(0, 64), ["generic-secret"]);
+  // one more character on either side and the name is no longer matched
+  assert.deepEqual(rules(65, 0), []);
+  assert.deepEqual(rules(0, 65), []);
+  assert.deepEqual(rules(65, 65), []);
+  // a "." or "-" starts a new word, so a long dotted name is still matched from its last part
+  assert.deepEqual(rules(64, 0, `${"c".repeat(80)}.`), ["generic-secret"]);
+  assert.deepEqual(rules(64, 0, `${"c".repeat(80)}-`), ["generic-secret"]);
+});
+
+test("aws-secret-key: found next to its name in credentials, env and JSON form, and nowhere else", () => {
+  const value = rep("wJalrXUtnFEMI/K7MDENG+bPxRfiCY", 40);
+  const found = [
+    `aws_secret_access_key = ${value}`,
+    `AWS_SECRET_ACCESS_KEY=${value}`,
+    `export AWS_SECRET_ACCESS_KEY="${value}"`,
+    `"SecretAccessKey": "${value}",`,
+    `secret_access_key: '${value}'`,
+    // a value may start with "/", which must not be read as a file path
+    `aws_secret_access_key = "/${value.slice(1)}"`,
+  ];
+  for (const line of found) {
+    const findings = scanText(line);
+    assert.deepEqual(findings.map((f) => f.rule), ["aws-secret-key"], line);
+    // only the value is redacted; the name is not part of the preview
+    assert.equal(findings[0]!.preview, `${value.slice(0, 4).replace(/^./, line.includes('"/') ? "/" : value[0]!)}******** (40 chars)`, line);
+    assert.ok(!findings[0]!.preview.includes("secret"), line);
+  }
+  const clean = [
+    `checksum: ${value}`,
+    `commit ${rep("0123456789abcdef", 40)}`,
+    `aws_secret_access_key = <your-secret-key>`,
+    `aws_secret_access_key = ${"x".repeat(40)}`,
+    `aws_secret_access_key = ${value}${value}`,
+    `AWS_SECRET_ACCESS_KEY=\${AWS_SECRET_ACCESS_KEY}`,
+  ];
+  for (const line of clean) assert.deepEqual(scanText(line), [], line);
+
+  // a credentials block: both halves are reported, each by its own rule
+  const block = ["[default]", `aws_access_key_id = ${samples["aws-access-key"]!}`, `aws_secret_access_key = ${value}`].join("\n");
+  assert.deepEqual(scanText(block).map((f) => [f.rule, f.line]), [["aws-access-key", 2], ["aws-secret-key", 3]]);
+});
+
+test("curl-user-password and bearer-token: values are found, prompts, variables and placeholders are not", () => {
+  const password = rep(MIXED, 18);
+  const token = rep(MIXED + "._~", 40);
+  const found: [string, string, string][] = [
+    [`curl -u admin:${password} https://api.internal/v1/jobs`, "curl-user-password", password],
+    [`curl -sS --user "admin:${password}" https://api.internal`, "curl-user-password", password],
+    [`curl --user=admin:${password} https://api.internal`, "curl-user-password", password],
+    [`{"command":"curl -s -u \\"deploy:${password}\\" https://api.internal"}`, "curl-user-password", password],
+    [`curl -H "Authorization: Bearer ${token}" https://api.internal`, "bearer-token", token],
+    [`{"type":"tool_use","input":{"command":"curl -H \\"Authorization: Bearer ${token}\\" https://api.internal"}}`, "bearer-token", token],
+    [`{"headers": {"Authorization": "Bearer ${token}"}}`, "bearer-token", token],
+    [`authorization: bearer ${token}`, "bearer-token", token],
+  ];
+  for (const [line, rule, secret] of found) {
+    const findings = scanText(line);
+    assert.deepEqual(findings.map((f) => f.rule), [rule], line);
+    assert.equal(findings[0]!.preview, `${secret.slice(0, 4)}******** (${secret.length} chars)`, line);
+  }
+  const clean = [
+    `curl -u admin https://api.internal/v1/jobs`,
+    `curl -u "$USER:$PASS" https://api.internal`,
+    `curl -u \${USER}:\${TOKEN} https://api.internal`,
+    `curl -u admin:$PASSWORD https://api.internal`,
+    `curl -u admin:<password> https://api.internal`,
+    `curl --upload-file notes:${password} https://api.internal`,
+    `grep -u admin:${password} file`,
+    `curl -H "Authorization: Bearer $TOKEN" https://api.internal`,
+    `curl -H "Authorization: Bearer \${API_TOKEN}" https://api.internal`,
+    `Authorization: Bearer <token>`,
+    `Authorization: Bearer YOUR_TOKEN`,
+    `Authorization: Bearer your_api_token_goes_here_please`,
+    `The Bearer ${token} scheme is described in RFC 6750`,
+    `Authorization: Basic ${rep(MIXED, 30)}`,
+  ];
+  for (const line of clean) assert.deepEqual(scanText(line), [], line);
+
+  // a token with its own rule is reported once, by that rule
+  for (const rule of ["github-token", "jwt", "anthropic-key"]) {
+    assert.deepEqual(scanText(`curl -H "Authorization: Bearer ${samples[rule]!}" https://x.test`).map((f) => f.rule), [rule]);
+  }
 });

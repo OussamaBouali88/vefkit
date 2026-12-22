@@ -132,6 +132,8 @@ export function lintSarif(report: LintReport, rules: readonly LintRule[]): strin
     rules.map((rule) => ({
       id: rule.id,
       shortDescription: { text: rule.description },
+      // the document the rule enforces; an advisory rule has none
+      ...(rule.source ? { helpUri: rule.source } : {}),
       defaultConfiguration: { level: rule.severity },
     })),
     report.findings.map((finding) => ({

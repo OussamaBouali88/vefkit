@@ -12,6 +12,7 @@ import { JsonSyntaxError, member, parseJsonTree } from "../src/lint/json.js";
 import { codeSpans, headings, markdownLines, relativeLinks, withoutCodeSpans } from "../src/lint/markdown.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { PIPE_TO_SHELL } from "../src/lint/rules/security.js";
+import { defaultSeverity, type LintRule } from "../src/lint/types.js";
 
 /**
  * Every rule `<group>/<name>` has a folder test/fixtures/lint/<group>/<name>/
@@ -47,11 +48,14 @@ function materialize(dir: string): string {
   return out;
 }
 
+/** A fixture tests the rule itself, so an advisory rule is switched on at its usual severity. */
+const enabled = (rule: LintRule) => ({ rules: { [rule.id]: { severity: rule.severity, options: {} } } });
+
 function findingsFor(ruleId: string, project: string) {
   const rule = LINT_RULES.find((r) => r.id === ruleId)!;
   const dir = materialize(project);
   const found = discover(["."], dir);
-  return runRules(found.files, { rules: {} }, [rule], FIXTURE_ENV).map((f) => {
+  return runRules(found.files, enabled(rule), [rule], FIXTURE_ENV).map((f) => {
     assert.ok(!f.message.includes(FAKE_TOKEN), `${ruleId} printed the secret value`);
     return { file: f.file, line: f.line, column: f.column };
   });
@@ -90,7 +94,7 @@ for (const id of fixableRules) {
     const dir = materialize(path.join(FIXTURES, id, "fail"));
     const fixOnce = () => {
       const files = discover(["."], dir).files;
-      const repaired = applyFixes(files, runRules(files, { rules: {} }, [rule], FIXTURE_ENV));
+      const repaired = applyFixes(files, runRules(files, enabled(rule), [rule], FIXTURE_ENV));
       for (const entry of repaired) writeFileSync(entry.file.abs, entry.after);
       return repaired.length;
     };
@@ -109,7 +113,7 @@ test("the fixable rules are the ones the README lists", () => {
 test("every grouped rule has a fixture folder, is in the README table and can be switched off", () => {
   const readme = readFileSync("README.md", "utf8");
   for (const rule of LINT_RULES) {
-    assert.ok(readme.includes(`| \`${rule.id}\` | ${rule.severity} |`), `README table lacks ${rule.id} with its default severity`);
+    assert.ok(readme.includes(`| \`${rule.id}\` | ${defaultSeverity(rule)} |`), `README table lacks ${rule.id} with its default severity`);
     if (rule.id.includes("/")) assert.ok(fixtureRules.includes(rule.id), `${rule.id} has no fixture`);
     assert.equal(parseLintConfig({ rules: { [rule.id]: "off" } }).rules[rule.id]!.severity, "off");
   }

@@ -51,6 +51,16 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
   },
   {
+    // The secret half has no prefix: 40 characters of A-Z a-z 0-9 / +. It is
+    // only matched next to its name, as a credentials file, an env file or a
+    // JSON response writes it.
+    id: "aws-secret-key",
+    description: "AWS secret access key",
+    regex: /secret_?access_?key["']?\s*[:=]\s*["']?([A-Za-z0-9/+]{40})(?![A-Za-z0-9/+=])/gi,
+    group: 1,
+    rotate: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
+  },
+  {
     id: "github-token",
     description: "GitHub token",
     regex: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/g,
@@ -121,6 +131,44 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "jwt",
     description: "JSON Web Token",
     regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
+  },
+  {
+    // "sk-or-v1-" and 64 lowercase hex characters: https://openrouter.ai/docs/api/reference/authentication
+    id: "openrouter-key",
+    description: "OpenRouter API key",
+    regex: /\bsk-or-v1-[0-9a-f]{64}\b/g,
+    rotate: "https://openrouter.ai/settings/keys",
+  },
+  {
+    // 40 characters that start with "r8_": https://replicate.com/docs/topics/security/api-tokens
+    id: "replicate-token",
+    description: "Replicate API token",
+    regex: /\br8_[A-Za-z0-9_-]{37}(?![A-Za-z0-9_-])/g,
+    rotate: "https://replicate.com/account/api-tokens",
+  },
+  {
+    // "SG.", two parts, 69 characters in all (SendGrid support: keys are always 69 characters long)
+    id: "sendgrid-key",
+    description: "SendGrid API key",
+    regex: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g,
+    rotate: "https://app.sendgrid.com/settings/api_keys",
+  },
+  {
+    // `curl -u user:password` and `--user user:password`. A lone user name
+    // (curl prompts) and shell variables are not findings. The gap between
+    // "curl" and the flag is bounded so a long line stays linear.
+    id: "curl-user-password",
+    description: "Password in a curl command",
+    regex: /\bcurl\b[^\n]{0,300}?\s(?:-u|--user)[\s=]+\\?["']?[^\s:"'$\\]{1,64}:([^\s"'$\\]{4,})/g,
+    group: 1,
+  },
+  {
+    // An HTTP header as a command, a log or a JSON string writes it; the
+    // character set is the one RFC 6750 gives a bearer token.
+    id: "bearer-token",
+    description: "Bearer token in an Authorization header",
+    regex: /\bAuthorization\\?["']?\s*[:=]\s*\\?["']?Bearer\s+([A-Za-z0-9._~+/=-]{20,})/gi,
+    group: 1,
   },
   {
     id: "url-credentials",
@@ -194,7 +242,10 @@ export function scanText(
       rule.regex.lastIndex = 0;
       for (const m of line.matchAll(rule.regex)) {
         const secret = m[rule.group ?? 0] ?? m[0];
-        if (rule.group !== undefined && (looksLikePlaceholder(secret) || looksLikeReference(secret))) continue;
+        if (rule.group !== undefined && looksLikePlaceholder(secret)) continue;
+        // only the catch-all rule reads a path or a variable name as "not a secret";
+        // a value matched by its own format (an AWS secret key may start with "/") is one
+        if (rule.id === "generic-secret" && looksLikeReference(secret)) continue;
         // report each secret once per line, by the most specific rule
         if (seen.has(secret) || [...seen].some((s) => s.includes(secret) || secret.includes(s))) continue;
         seen.add(secret);
@@ -255,7 +306,24 @@ export function scanFile(
     const readable = Buffer.from(content).toString("latin1").replaceAll("\0", "");
     return { findings: scanText(readable, rules, honorMarkers), unscanned: "binary" };
   }
+  // Text in another encoding (Latin-1, Windows-1252) decodes to replacement
+  // characters. Token formats are ASCII, so the findings are still right, but
+  // the file is counted as "not text" instead of passing as a clean scan.
+  if (!isUtf16(content) && !isValidUtf8(content)) {
+    return { findings: scanText(text, rules, honorMarkers), unscanned: "not text" };
+  }
   return { findings: scanText(text, rules, honorMarkers), unscanned: null };
+}
+
+const isUtf16 = (buf: Uint8Array) => (buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff);
+
+function isValidUtf8(buf: Uint8Array): boolean {
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(buf);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function scanBuffer(buf: Uint8Array): SecretFinding[] {

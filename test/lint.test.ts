@@ -188,6 +188,9 @@ test("the engine runs a rule only on its kinds, applies severity and options, an
     id: "demo",
     severity: "warning",
     description: "demo",
+    rationale: "demo",
+    source: "https://example.test/spec",
+    checkedAt: "2026-12-22",
     kinds: ["memory"],
     check(f, ctx) {
       seen.push(f.rel);
@@ -233,10 +236,16 @@ test("every rule has a unique kebab-case id, a description and at least one kind
   assert.deepEqual(Object.keys(schema.properties.lint.properties.rules.properties).sort(), [...ids].sort());
 });
 
+/** The advisory rules are off by default; these tests are about their fixes, so they switch them on. */
+const ADVISORY_ON = {
+  "vefkit.config.json": JSON.stringify({ lint: { rules: { "skill/frontmatter-whitespace": "warning", "memory/duplicate-heading": "warning" } } }),
+};
+
 const SKILL_HEAD = "description: Formats commit messages. Use when the user asks for a commit message.\n";
 
 test("--fix repairs the safe cases, reports what is left, and a second run is a no-op", async () => {
   const dir = project({
+    ...ADVISORY_ON,
     "skills/commit-style/SKILL.md": `---\nname: Commit_Style  \n${SKILL_HEAD}---\n\nSee [guide](missing.md).`,
     ".mcp.json": `{\n  "mcpServers": {\n    "a": { "command": "npx" },\n    "a": { "command": "npx" }\n  }\n}\n`,
     "CLAUDE.md": "# Notes\n",
@@ -257,7 +266,7 @@ test("--fix repairs the safe cases, reports what is left, and a second run is a 
 
 test("--fix --dry-run prints a unified diff and writes nothing", async () => {
   const text = `---\nname: tidy \n${SKILL_HEAD}---\n\n# Tidy`;
-  const dir = project({ "skills/tidy/SKILL.md": text });
+  const dir = project({ ...ADVISORY_ON, "skills/tidy/SKILL.md": text });
   const { code, lines } = await run(dir, ["--fix", "--dry-run"]);
   assert.equal(code, 0);
   assert.deepEqual(lines.slice(0, 13), [
@@ -283,18 +292,18 @@ test("--fix --dry-run prints a unified diff and writes nothing", async () => {
 
 test("--fix leaves a file alone when it cannot be read as what it is", async () => {
   const broken = `---\nname: Demo  \nthis line is not a key\n${SKILL_HEAD}---\n\n# Demo\n`;
-  const dir = project({ "skills/demo/SKILL.md": broken });
+  const dir = project({ ...ADVISORY_ON, "skills/demo/SKILL.md": broken });
   const { lines } = await run(dir, ["--fix"]);
   assert.match(lines.at(-1)!, /^fixed 0, remaining \d+ \(\d+ more can be fixed/);
   assert.equal(readFileSync(path.join(dir, "skills/demo/SKILL.md"), "utf8"), broken);
   // without --fix the hint counts only what a run would really repair
   assert.ok(!(await run(dir)).lines.some((line) => line.includes("can be repaired")));
-  const fixable = project({ "skills/tidy/SKILL.md": `---\nname: tidy \n${SKILL_HEAD}---\n` });
+  const fixable = project({ ...ADVISORY_ON, "skills/tidy/SKILL.md": `---\nname: tidy \n${SKILL_HEAD}---\n` });
   assert.ok((await run(fixable)).lines.includes("  1 of these can be repaired with: vefkit lint --fix"));
 });
 
 test("--fix with --format json reports what is left and how many findings were repaired", async () => {
-  const dir = project({ "skills/tidy/SKILL.md": `---\nname: tidy \n${SKILL_HEAD}---\n` });
+  const dir = project({ ...ADVISORY_ON, "skills/tidy/SKILL.md": `---\nname: tidy \n${SKILL_HEAD}---\n` });
   const { code, lines } = await run(dir, ["--fix", "--format", "json"]);
   const doc = JSON.parse(lines.join("\n")) as { fixed: number; findings: unknown[] };
   assert.deepEqual([code, doc.fixed, doc.findings], [0, 1, []]);

@@ -71,6 +71,10 @@ export const invisibleUnicode: LintRule = {
   id: "security/invisible-unicode",
   severity: "error",
   description: "Invisible characters (zero-width, bidirectional controls, Unicode tags) can hide instructions from a reviewer",
+  rationale:
+    "Bidirectional controls and zero-width or tag characters make a file read differently from what it shows, which hides instructions from a reviewer.",
+  source: "https://trojansource.codes/",
+  checkedAt: "2026-12-22",
   kinds: ALL,
   check(file) {
     const findings: RuleFinding[] = [];
@@ -130,6 +134,10 @@ export const pipeToShell: LintRule = {
   id: "security/pipe-to-shell",
   severity: "error",
   description: "A command downloads a script and runs it in one step (curl … | sh), so its content is never reviewed",
+  rationale:
+    "Downloading a script and running it in one step executes code that nobody has read and whose integrity nothing has checked.",
+  source: "https://cwe.mitre.org/data/definitions/494.html",
+  checkedAt: "2026-12-22",
   kinds: ALL,
   check(file) {
     const findings: RuleFinding[] = [];
@@ -182,6 +190,10 @@ export const riskyEnv: LintRule = {
   id: "security/risky-env",
   severity: "warning",
   description: "An env entry changes how programs load code (LD_PRELOAD, NODE_OPTIONS, GIT_SSH_COMMAND …)",
+  rationale:
+    "Variables such as LD_PRELOAD and LD_AUDIT make the dynamic linker load objects of the setter's choice into every program the agent starts.",
+  source: "https://man7.org/linux/man-pages/man8/ld.so.8.html",
+  checkedAt: "2026-12-22",
   kinds: CONFIG,
   check(file) {
     const root = tree(file);
@@ -223,6 +235,10 @@ export const htmlCommentInstructions: LintRule = {
   id: "security/html-comment-instructions",
   severity: "warning",
   description: "An HTML comment holds instructions: hidden in the rendered file, still readable by an agent",
+  rationale:
+    "An HTML comment is invisible in the rendered file, and Claude Code strips block-level comments only from CLAUDE.md, so elsewhere an agent may still read it.",
+  source: "https://code.claude.com/docs/en/memory",
+  checkedAt: "2026-12-22",
   kinds: MARKDOWN,
   check(file) {
     // blank out fenced blocks and code spans, keeping offsets
@@ -258,6 +274,10 @@ export const remoteInstructions: LintRule = {
   id: "security/remote-instructions",
   severity: "warning",
   description: "The file tells the agent to fetch a URL and follow what it finds, so whoever controls the URL controls the agent",
+  rationale:
+    "Telling an agent to fetch a page and follow it is indirect prompt injection by design: whoever controls the page controls the agent.",
+  source: "https://genai.owasp.org/llmrisk/llm01-prompt-injection/",
+  checkedAt: "2026-12-22",
   kinds: MARKDOWN,
   check(file) {
     const findings: RuleFinding[] = [];

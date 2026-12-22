@@ -46,6 +46,10 @@ export const brokenReference: LintRule = {
   id: "memory/broken-reference",
   severity: "error",
   description: "An @import or a relative link points to a file that does not exist",
+  rationale:
+    "Claude Code imports @path files relative to the importing file; an import that points nowhere silently drops the instructions it was meant to add.",
+  source: "https://code.claude.com/docs/en/memory",
+  checkedAt: "2026-12-22",
   kinds: MEMORY,
   check(file, ctx) {
     const findings: RuleFinding[] = [];
@@ -73,6 +77,10 @@ export const tooLong: LintRule = {
   id: "memory/too-long",
   severity: "warning",
   description: "The file is longer than maxLines (default 400): long memory files are followed less reliably",
+  rationale:
+    "The memory documentation recommends short files (it targets under 200 lines) because long ones are followed less reliably; the default limit here is a looser 400.",
+  source: "https://code.claude.com/docs/en/memory",
+  checkedAt: "2026-12-22",
   kinds: MEMORY,
   check(file, ctx) {
     const max = limit(ctx.options, "maxLines", DEFAULT_MEMORY_LINES);
@@ -87,6 +95,10 @@ export const memoryNoSecrets: LintRule = {
   id: "memory/no-secrets",
   severity: "error",
   description: "A credential is written in a memory file, which every session loads",
+  rationale:
+    "A memory file is loaded at the start of every session and committed with the project, so a credential in it reaches every reader of both.",
+  source: "https://cwe.mitre.org/data/definitions/798.html",
+  checkedAt: "2026-12-22",
   kinds: MEMORY,
   check(file) {
     return scanText(file.text).map((finding) => ({
@@ -100,6 +112,9 @@ export const duplicateHeading: LintRule = {
   id: "memory/duplicate-heading",
   severity: "warning",
   description: "The same heading appears twice at one level of the same section",
+  rationale:
+    "Two sections with the same heading usually mean an instruction was pasted twice and the copies have started to differ.",
+  advisory: true,
   kinds: MEMORY,
   check(file) {
     const findings: RuleFinding[] = [];
@@ -155,6 +170,10 @@ export const deadCommand: LintRule = {
   id: "memory/dead-command",
   severity: "warning",
   description: "A command names an npm script that the nearest package.json does not have",
+  rationale:
+    "An instruction that names a script package.json does not have sends the agent to a command that fails, because npm run only runs names from the scripts object.",
+  source: "https://docs.npmjs.com/cli/commands/npm-run",
+  checkedAt: "2026-12-22",
   kinds: MEMORY,
   check(file, ctx) {
     const commands: { line: number; column: number; text: string }[] = [];

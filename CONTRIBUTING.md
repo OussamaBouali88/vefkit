@@ -21,6 +21,18 @@ npm run build     # emits dist/
 node dist/cli.js --help
 ```
 
+### Develop in a Codespace
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/VefkHQ/vefkit)
+
+The repository has a dev container (`.devcontainer/devcontainer.json`): the
+official Node 22 image, with git, and `npm ci` run for you. Open a Codespace,
+wait for the setup to finish, then run `npm test`.
+
+After a build, `sh scripts/quickstart-smoke.sh` packs the package, installs the
+tarball into a temporary folder and follows the README quickstart with it. CI
+runs the same script; it does not touch your home directory or git config.
+
 The repo ships an `.editorconfig`, and line endings are LF on every platform,
 so please don't let git convert them to CRLF.
 
@@ -62,10 +74,57 @@ node /path/to/vefkit/dist/cli.js scan ~/Documents/some-notes   # the scan on its
 - **Every behaviour change comes with a test** and, if users can see it, a line
   in `CHANGELOG.md` under "Unreleased" and an update to the README. End the
   CHANGELOG line with your handle and the pull request, for example
-  `By @you in #123.`, so the release notes can credit you.
+  `By @you in #123.`, so the release notes can credit you. CI fails a pull
+  request that changes `src/` without touching `CHANGELOG.md`
+  (`scripts/check-changelog.mjs`); for a change users cannot see, such as a
+  refactor, put `changelog: none` on a line of its own in the description.
 - TypeScript is `strict`. No `any`, no `// @ts-ignore`.
 - **Pin every GitHub Action to a full commit SHA**, with the version in a trailing
   comment, for example `uses: actions/checkout@<40-character SHA> # v4.4.0`.
+
+## Adding a lint rule
+
+A lint rule enforces something a vendor document or a specification says. The
+rule type in `src/lint/types.ts` makes that explicit, and a rule that leaves it
+out does not compile:
+
+- `source`: the URL of the document the rule enforces (Claude Code docs, the
+  Agent Skills specification, the MCP specification, an RFC). Link the official
+  page, not a blog post or another linter.
+- `checkedAt`: the day you read that page and compared the rule with it, as
+  `YYYY-MM-DD`. Do not copy the date from another rule.
+- `rationale`: one sentence on why the rule exists.
+
+If no document says what the rule checks, it is style advice: set
+`advisory: true` instead of `source` and `checkedAt`. An advisory rule is off
+by default. Add a fixture folder under `test/fixtures/lint/` with a `pass` and
+a `fail` project, a row in the README table, and a CHANGELOG line. A weekly
+workflow lists rules whose `checkedAt` is older than 90 days; when you re-read
+a source, update the date in the same pull request as any change to the rule.
+
+## Adding a secret rule
+
+A new rule is the smallest useful change: one entry and one test. To ask for
+one, use the "Add a secret rule" issue form. To write one, take `npm-token` as
+the example:
+
+1. `src/archive/secrets.ts`: add an entry to `SECRET_RULES`, above
+   `generic-secret`. The existing one reads
+   `{ id: "npm-token", description: "npm access token", regex: /\bnpm_[A-Za-z0-9]{36}\b/g, rotate: "<vendor page>" }`.
+   The `g` flag is required; `\b` keeps the match from starting inside a longer
+   word. Take the format from the vendor's own documentation and link it in
+   the pull request.
+2. `test/secrets.test.ts`: add a sample to `samples`, built from pieces at
+   runtime (`"npm" + "_" + rep(MIXED, 36)`), so the file never holds a string
+   that looks like a live token. The loop below the table tests it. Add the
+   same sample to `buildSamples` in `test/scanner-properties.test.ts`.
+3. In the same file, add a look-alike that must not match to the
+   "ignores placeholders and prose" test.
+4. Add the service to the "Detected:" sentence in the README and a line to
+   `CHANGELOG.md`, then run `npm test`.
+
+No real token appears anywhere: not in code, tests, the issue or the pull
+request text.
 
 ## Commit style
 

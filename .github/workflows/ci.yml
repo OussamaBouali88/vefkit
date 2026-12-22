@@ -34,3 +34,31 @@ jobs:
         run: npm run coverage
       - name: Smoke test the built CLI
         run: node dist/cli.js --version && node dist/cli.js archive --help
+      - name: Check what the npm package would contain
+        run: node scripts/check-pack.mjs
+      - name: Run the README quickstart against the packed tarball
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: sh scripts/quickstart-smoke.sh
+
+  changelog:
+    name: CHANGELOG line
+    # Pull requests only: a push to main has already been through this check.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # the diff needs the commit where the branch left main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: A change under src/ needs a line in CHANGELOG.md
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # The script comes from the checked-out merge commit and runs with a
+        # read-only token and no secrets. It reads the pull request text from
+        # the event file, so that text is never part of a command.
+        run: node scripts/check-changelog.mjs "$BASE_SHA" "$HEAD_SHA"

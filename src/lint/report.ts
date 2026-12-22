@@ -1,4 +1,4 @@
-import { printable } from "../printable.js";
+import { portable, printable, printablePath } from "../printable.js";
 import type { LintFinding } from "./types.js";
 
 export interface LintReport {
@@ -26,12 +26,12 @@ export function formatText(report: LintReport): string[] {
   for (const finding of report.findings) {
     if (finding.file !== current) {
       current = finding.file;
-      lines.push(printable(current));
+      lines.push(printablePath(current));
     }
     const where = `${finding.line}:${finding.column}`.padEnd(width);
     lines.push(`  ${where}  ${finding.severity.padEnd(7)}  ${printable(finding.message)}  ${finding.rule}`);
   }
-  for (const entry of report.skipped) lines.push(`! ${printable(entry.rel)} was not checked (${entry.reason})`);
+  for (const entry of report.skipped) lines.push(`! ${printablePath(entry.rel)} was not checked (${entry.reason})`);
   const checked = count(report.files.length, "file");
   if (report.findings.length === 0) {
     lines.push(`✓ Lint: no findings in ${checked}.`);
@@ -51,7 +51,7 @@ export function formatJson(report: LintReport, fixed?: number): string {
       version: 1,
       files: report.files,
       findings: report.findings.map((f) => ({
-        file: f.file,
+        file: portable(f.file),
         line: f.line,
         column: f.column,
         severity: f.severity,
@@ -59,7 +59,7 @@ export function formatJson(report: LintReport, fixed?: number): string {
         message: f.message,
         fixable: f.fix !== undefined,
       })),
-      skipped: report.skipped.map((s) => ({ file: s.rel, reason: s.reason })),
+      skipped: report.skipped.map((s) => ({ file: portable(s.rel), reason: s.reason })),
       errors,
       warnings,
       // present only for a --fix run: the number of findings that were repaired

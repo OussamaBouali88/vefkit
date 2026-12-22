@@ -1038,8 +1038,9 @@ First-time contributors are welcome, and you will get help in the issue thread.
 
 ```bash
 npm install
-npm test        # type-checks, then runs the node:test suite
-npm run build   # emits dist/
+npm test         # type-checks, then runs the node:test suite
+npm run coverage # runs the suite and prints the coverage summary
+npm run build    # emits dist/
 ```
 
 ## Contributors

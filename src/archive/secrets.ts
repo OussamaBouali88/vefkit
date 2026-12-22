@@ -140,6 +140,13 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://openrouter.ai/settings/keys",
   },
   {
+    // 40 characters that start with "r8_": https://replicate.com/docs/topics/security/api-tokens
+    id: "replicate-token",
+    description: "Replicate API token",
+    regex: /\br8_[A-Za-z0-9_-]{37}(?![A-Za-z0-9_-])/g,
+    rotate: "https://replicate.com/account/api-tokens",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.

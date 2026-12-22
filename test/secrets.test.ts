@@ -24,6 +24,7 @@ const samples: Record<string, string> = {
   "discord-webhook":
     "https://" + "discord.com" + "/api/webhooks/" + "123456789012345678/" + rep(MIXED + "_-", 68),
   "openrouter-key": "sk-" + "or-v1-" + rep("0a1b2c3d4e5f6789", 64),
+  "replicate-token": "r8" + "_" + rep(MIXED, 37),
   "curl-user-password": "curl -u " + "admin:" + rep(MIXED, 18) + " https://api.internal/v1/jobs",
   "bearer-token": "Authorization: " + "Bearer " + rep(MIXED + "._~", 40),
   jwt: "eyJ" + rep(MIXED, 20) + "." + "eyJ" + rep(MIXED, 30) + "." + rep(MIXED, 30),
@@ -69,6 +70,9 @@ test("ignores placeholders and prose", () => {
     `The SKELETON crew shipped it`,
     `note S${"K"}${rep("ghij", 32)} is not a key`,
     `standup at 12:34:56 sharp`,
+    `const r8_config = load(r8_model_version);`,
+    `r8_${rep(MIXED, 29)}`,
+    `r8_${rep(MIXED, 38)}`,
     `keys start with sk-or-v1- and are shown once`,
     `sk-or-v1-${rep("0a1b2c3d", 31)}`,
     `sk-or-v1-${rep("0A1B2C3D4E5F6789", 64)}`,

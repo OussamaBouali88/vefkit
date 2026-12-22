@@ -8,6 +8,8 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- Secret rule `replicate-token`: 40 characters that start with `r8_`, as the
+  Replicate API token documentation describes them (#99).
 - Secret rule `openrouter-key`: `sk-or-v1-` followed by 64 lowercase
   hexadecimal characters, the format the OpenRouter authentication reference
   gives (#98).

@@ -495,6 +495,10 @@ vefkit init [folder...] [options]
   -f, --force             overwrite an existing vefkit.config.json
                           Each folder becomes a source archived under its name.
 
+vefkit rules [options]
+      --format <text|json>  aligned text (default), or JSON with each rule's pattern
+  -h, --help                show this help
+
 vefkit scan [path...] [options]
   -e, --exclude <pattern>  skip matching files or folders; can be repeated
       --gitignore          apply each folder's root .gitignore as excludes

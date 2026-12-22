@@ -8,6 +8,8 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit rules` lists the built-in secret rules as aligned text, or as JSON
+  with each rule's pattern (`--format json`).
 - `vefkit init --force` overwrites an existing JSON config and leaves
   JavaScript configs alone. `init` now hints when the folder is not a git repo yet.
 - `vefkit index` writes a browsable `INDEX.md` at the archive root, grouped by

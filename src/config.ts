@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 import { findProtectedReinclude, isProtectedPath, parseSize } from "./archive/exclude.js";
 import { SECRET_RULES, type SecretsConfig } from "./archive/secrets.js";
 import { LINT_RULES } from "./lint/rules/index.js";
+import { PRESET_NAMES, PresetError, resolvePreset, type Preset, type PresetName } from "./presets.js";
 import type { LintConfig, RuleSetting } from "./lint/types.js";
 
 export const CONFIG_FILENAMES = ["vefkit.config.json", "vefkit.config.mjs", "vefkit.config.js"] as const;
@@ -18,6 +19,8 @@ export type SessionFormat = "claude-code" | "antigravity" | "opencode" | "muse";
 export interface ArchiveSource {
   /** absolute path of the folder to copy from */
   from: string;
+  /** the preset that `from` was resolved from, with where the folder came from */
+  preset?: string;
   /** folder inside the archive repo, relative, `/`-separated */
   to: string;
   /** commit-message area, defaults to the first segment of `to` */
@@ -114,6 +117,7 @@ const ARCHIVE_KEYS = Object.keys({
 
 const SOURCE_KEYS = Object.keys({
   from: true,
+  preset: true,
   to: true,
   area: true,
   sessions: true,
@@ -144,7 +148,13 @@ function stringArray(v: unknown, where: string): string[] {
   return v as string[];
 }
 
-export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string): ArchiveConfig {
+export function parseArchiveConfig(
+  raw: unknown,
+  baseDir: string,
+  home?: string,
+  /** read by presets (CLAUDE_CONFIG_DIR); injected in tests */
+  env: NodeJS.ProcessEnv = process.env,
+): ArchiveConfig {
   if (!isRecord(raw)) throw new ConfigError(`"archive" must be an object`);
   rejectUnknownKeys(raw, ARCHIVE_KEYS, "archive");
 
@@ -162,6 +172,27 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
     const where = `archive.sources[${i}]`;
     if (!isRecord(s)) throw new ConfigError(`${where} must be an object with "from" and "to"`);
     rejectUnknownKeys(s, SOURCE_KEYS, where);
+    let preset: Preset | undefined;
+    const presetName = s.preset;
+    if (s.preset !== undefined) {
+      if (s.from !== undefined) throw new ConfigError(`${where} has both "from" and "preset"; keep one`);
+      if (typeof s.preset !== "string" || !(PRESET_NAMES as readonly string[]).includes(s.preset)) {
+        const suggestion = typeof s.preset === "string" ? closestKey(s.preset, PRESET_NAMES) : undefined;
+        throw new ConfigError(
+          `${where}.preset must be one of: ${PRESET_NAMES.join(", ")}${suggestion ? ` (did you mean "${suggestion}"?)` : ""}`,
+        );
+      }
+      if (s.sessions !== undefined || s.sessionFormat !== undefined) {
+        throw new ConfigError(`${where}: a preset sets "sessions" and "sessionFormat" itself; remove them`);
+      }
+      try {
+        preset = resolvePreset(s.preset as PresetName, home ?? homedir(), env);
+      } catch (err) {
+        if (err instanceof PresetError) throw new ConfigError(`${where}.preset "${s.preset}": ${err.message}`);
+        throw err;
+      }
+      s = { ...s, from: preset.from, sessions: "markdown", sessionFormat: preset.sessionFormat };
+    }
     if (typeof s.from !== "string" || !s.from.trim()) throw new ConfigError(`${where}.from must be a path string`);
     if (typeof s.to !== "string") throw new ConfigError(`${where}.to must be a string`);
     if (s.area !== undefined && (typeof s.area !== "string" || !/^[\w.-]+$/.test(s.area))) {
@@ -176,6 +207,7 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
       throw new ConfigError(`${where}.from must not contain a .git or .ssh folder (got "${s.from}")`);
     }
     const source: ArchiveSource = { from, to, area: s.area ?? to.split("/")[0]! };
+    if (preset) source.preset = `${presetName} preset, ${preset.origin}`;
     if (s.sessions !== undefined && s.sessions !== "markdown") {
       throw new ConfigError(`${where}.sessions must be "markdown"`);
     }
@@ -344,11 +376,11 @@ export function parseLintConfig(raw: unknown): LintConfig {
   return { rules };
 }
 
-export function parseConfig(raw: unknown, file: string, home?: string): VefkitConfig {
+export function parseConfig(raw: unknown, file: string, home?: string, env: NodeJS.ProcessEnv = process.env): VefkitConfig {
   if (!isRecord(raw)) throw new ConfigError(`${path.basename(file)} must contain an object`);
   const config: VefkitConfig = { file };
   if (raw.archive !== undefined) {
-    config.archive = parseArchiveConfig(raw.archive, path.dirname(file), home);
+    config.archive = parseArchiveConfig(raw.archive, path.dirname(file), home, env);
   }
   if (raw.lint !== undefined) config.lint = parseLintConfig(raw.lint);
   if (raw.secrets !== undefined) config.secrets = parseSecretsConfig(raw.secrets);

@@ -29,7 +29,6 @@
           "items": {
             "type": "object",
             "required": [
-              "from",
               "to"
             ],
             "dependencies": {
@@ -57,9 +56,16 @@
             "additionalProperties": false,
             "properties": {
               "from": {
-                "description": "Folder to copy from. \"~\" and paths relative to the config file work. A missing folder is skipped with a note.",
+                "description": "Folder to copy from. \"~\" and paths relative to the config file work. A missing folder is skipped with a note. Each source needs \"from\" or \"preset\", not both.",
                 "type": "string",
                 "minLength": 1
+              },
+              "preset": {
+                "description": "A known tool instead of a path. \"claude-code\" archives Claude Code sessions as Markdown from its projects folder (CLAUDE_CONFIG_DIR is honoured). Not together with \"from\", \"sessions\" or \"sessionFormat\".",
+                "type": "string",
+                "enum": [
+                  "claude-code"
+                ]
               },
               "to": {
                 "description": "Folder inside the archive repo, relative, with \"/\" between segments. Must stay inside the repo.",

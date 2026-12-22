@@ -257,6 +257,39 @@ unreadable as JSONL or over a limit, vefkit reports the skip and keeps the
 previous page and index entry, even in mirror mode. An oversized index stops
 the run before any files are copied.
 
+### Source presets
+
+A source can name a tool instead of a path. vefkit then looks up the tool's
+own session folder on this machine:
+
+```json
+{
+  "archive": {
+    "sources": [{ "preset": "claude-code", "to": "claude-code" }],
+    "mirror": false
+  }
+}
+```
+
+| Preset | Folder | Archived as |
+| --- | --- | --- |
+| `claude-code` | `$CLAUDE_CONFIG_DIR/projects` when [`CLAUDE_CONFIG_DIR`](https://code.claude.com/docs/en/claude-directory) is set, otherwise `~/.claude/projects` | Markdown pages, as in the section above (`sessions: "markdown"`) |
+
+- `vefkit archive --dry-run` prints the folder that was resolved and where it
+  came from, for example `(claude-code preset, CLAUDE_CONFIG_DIR)`.
+- An empty `CLAUDE_CONFIG_DIR` counts as unset. `~` in it is expanded. A
+  relative value is a config error, because it would depend on the folder
+  vefkit runs in.
+- A source has `from` or `preset`, not both. A preset sets `sessions` and
+  `sessionFormat` itself; `to`, `area` and `toolResultLines` still apply.
+- A tool that is not installed is skipped with a note, like any missing folder.
+- Keep `"mirror": false` if you want sessions to stay in the archive after the
+  tool deletes its own copies.
+
+There is no preset for Codex or Cursor yet: both keep sessions as raw `.jsonl`
+transcripts that vefkit cannot convert, so a preset would archive nothing.
+`vefkit doctor --sessions` shows where those files are.
+
 ### Archive Antigravity, OpenCode and Muse Code sessions
 
 Choose the sources you need and give each one a separate target. Keep JSON

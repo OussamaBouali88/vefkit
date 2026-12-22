@@ -8,6 +8,12 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- Source presets: `{ "preset": "claude-code", "to": "claude-code" }` archives
+  Claude Code sessions as Markdown from the tool's own projects folder, without
+  writing the path by hand. `CLAUDE_CONFIG_DIR` is honoured (empty counts as
+  unset, `~` is expanded, a relative value is a config error), and a dry run
+  prints the folder that was resolved. `from` and `preset` together are a
+  config error (#11, #69).
 - `vefkit lint --fix` repairs the findings that have exactly one correct fix
   and reports `fixed N, remaining M`; `--fix --dry-run` prints a unified diff
   and writes nothing. Fixable: trailing whitespace and a missing final newline

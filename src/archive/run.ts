@@ -81,17 +81,20 @@ export function formatSkippedSummary(skipped: readonly SkippedEntry[]): string {
   return `    excluded: ${parts.join(", ")}`;
 }
 
+/** Says which preset a source folder came from, so a dry run shows what was resolved. */
+const via = (plan: SourcePlan) => (plan.source.preset ? ` (${plan.source.preset})` : "");
+
 function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean): void {
   for (const plan of plans) {
     if (plan.missing) {
-      log(`- ${plan.source.from} → ${plan.source.to}/  skipped (source folder missing)`);
+      log(`- ${plan.source.from}${via(plan)} → ${plan.source.to}/  skipped (source folder missing)`);
       continue;
     }
     // Source-side symlinks are counted next to the ordinary excludes so a
     // skipped link is visible even without --verbose (see walkSource).
     const symlinks = plan.skipped.filter((s) => s.reason === "symlink").length;
     log(
-      `✓ ${plan.source.from} → ${plan.source.to}/  ` +
+      `✓ ${plan.source.from}${via(plan)} → ${plan.source.to}/  ` +
         `+${plan.add.length} ~${plan.modify.length} -${plan.remove.length}, ` +
         `${plan.unchanged} unchanged, ${plan.skipped.length} excluded, ` +
         `${plural(symlinks, "symlink")} skipped`,

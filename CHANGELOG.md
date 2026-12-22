@@ -167,6 +167,9 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- CI prints what `npm pack` would publish and fails when anything outside
+  `dist/`, `schema/`, `README.md`, `LICENSE` and `CHANGELOG.md` is in the
+  package, or when the built CLI is missing (#31).
 - README states the limit of the `generic-secret` rule: at most 64 characters
   of a key name on each side of the keyword. Boundary tests pin it down (#136).
 - Portable output: every path vefkit prints or writes in a report (`--format

@@ -304,9 +304,9 @@ release notes can credit its author.
 - A `vefkit.config.json` saved as UTF-8 with a BOM (Windows Notepad, PowerShell
   redirects) loads instead of failing with "is not valid JSON".
 - Unknown keys in `archive` and `archive.sources[]` are now a config error with
-  a `did you mean` hint, instead of being silently ignored.
+  a `did you mean` hint, instead of being silently ignored. By @mydd7 in #62.
 
-### Security By @mydd7 in #62.
+### Security
 
 - The secret scan finds more spellings of a token: with invisible characters in
   it, with JSON, URL or HTML escapes, broken over up to four lines, or in a

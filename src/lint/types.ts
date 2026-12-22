@@ -61,15 +61,43 @@ export interface RuleContext {
   platform: string;
 }
 
-export interface LintRule {
+/**
+ * Where a rule comes from. A rule enforces something a vendor document or a
+ * specification says, and names it; or it is advice with no such document
+ * behind it, says so, and is off unless the config switches it on. There is
+ * no third kind: a rule with neither does not compile.
+ */
+export type RuleProvenance =
+  | {
+      /** URL of the vendor document or specification the rule enforces */
+      source: string;
+      /** the day the rule was last compared with `source`, as YYYY-MM-DD */
+      checkedAt: string;
+      advisory?: false;
+    }
+  | {
+      /** style advice without a vendor source: off by default */
+      advisory: true;
+      source?: undefined;
+      checkedAt?: undefined;
+    };
+
+export type LintRule = RuleProvenance & {
   /** kebab-case, optionally with a group prefix: `memory/too-long` */
   id: string;
-  /** default severity; the config can change it or switch the rule off */
+  /** default severity; the config can change it or switch the rule off. an advisory rule runs only when the config gives it a severity */
   severity: Severity;
   description: string;
+  /** one sentence: why the rule exists */
+  rationale: string;
   /** the file kinds this rule runs on */
   kinds: readonly FileKind[];
   check(file: LintFile, ctx: RuleContext): RuleFinding[];
+};
+
+/** What a rule does when the config does not mention it. */
+export function defaultSeverity(rule: LintRule): Severity | "off" {
+  return rule.advisory ? "off" : rule.severity;
 }
 
 export interface LintFinding {

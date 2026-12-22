@@ -37,6 +37,10 @@ export const invalidJson: LintRule = {
   id: "mcp/invalid-json",
   severity: "error",
   description: ".mcp.json is not valid JSON, so no server in it loads",
+  rationale:
+    "Claude Code reads project servers from .mcp.json; a file that does not parse configures no server at all.",
+  source: "https://code.claude.com/docs/en/mcp",
+  checkedAt: "2026-12-22",
   kinds: MCP,
   check(file) {
     try {
@@ -66,6 +70,10 @@ export const mcpSchema: LintRule = {
   id: "mcp/schema",
   severity: "error",
   description: "A server entry has neither command nor url, or a field has the wrong type",
+  rationale:
+    "A server entry needs a command (stdio) or a url with a type; a url without a type is an error and the server does not start.",
+  source: "https://code.claude.com/docs/en/mcp",
+  checkedAt: "2026-12-22",
   kinds: MCP,
   check(file) {
     const root = tree(file);
@@ -147,6 +155,10 @@ export const hardCodedSecret: LintRule = {
   id: "mcp/hard-coded-secret",
   severity: "error",
   description: "A credential is written into .mcp.json; reference an environment variable with ${VAR} instead",
+  rationale:
+    ".mcp.json is meant to be committed and supports ${VAR} expansion, so a credential belongs in the environment, not in the file.",
+  source: "https://code.claude.com/docs/en/mcp",
+  checkedAt: "2026-12-22",
   kinds: MCP,
   check(file) {
     const root = tree(file);
@@ -187,6 +199,10 @@ export const commandNotFound: LintRule = {
   id: "mcp/command-not-found",
   severity: "warning",
   description: "A server command is not on PATH on this machine (npx, uvx and docker are not checked)",
+  rationale:
+    "A stdio server is started by running its command; one that is not on PATH fails at session start with an error that is easy to miss.",
+  source: "https://code.claude.com/docs/en/mcp",
+  checkedAt: "2026-12-22",
   kinds: MCP,
   check(file, ctx) {
     const findings: RuleFinding[] = [];
@@ -215,6 +231,10 @@ export const insecureUrl: LintRule = {
   id: "mcp/insecure-url",
   severity: "warning",
   description: "A server url uses http:// or ws:// for a host other than localhost, so traffic and tokens are not encrypted",
+  rationale:
+    "The MCP authorization specification requires HTTPS for authorization endpoints; over plain http a token crosses the network unencrypted.",
+  source: "https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization",
+  checkedAt: "2026-12-22",
   kinds: MCP,
   check(file) {
     const findings: RuleFinding[] = [];
@@ -234,6 +254,10 @@ export const duplicateServer: LintRule = {
   id: "mcp/duplicate-server",
   severity: "warning",
   description: "A server name appears twice under mcpServers: only the last entry is used",
+  rationale:
+    "JSON object names should be unique; with a duplicate most parsers keep the last entry, so the first server silently disappears.",
+  source: "https://www.rfc-editor.org/rfc/rfc8259#section-4",
+  checkedAt: "2026-12-22",
   kinds: MCP,
   check(file) {
     const list = member(tree(file) ?? undefined, "mcpServers")?.value;

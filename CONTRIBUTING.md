@@ -82,6 +82,26 @@ node /path/to/vefkit/dist/cli.js scan ~/Documents/some-notes   # the scan on its
 - **Pin every GitHub Action to a full commit SHA**, with the version in a trailing
   comment, for example `uses: actions/checkout@<40-character SHA> # v4.4.0`.
 
+## Adding a lint rule
+
+A lint rule enforces something a vendor document or a specification says. The
+rule type in `src/lint/types.ts` makes that explicit, and a rule that leaves it
+out does not compile:
+
+- `source`: the URL of the document the rule enforces (Claude Code docs, the
+  Agent Skills specification, the MCP specification, an RFC). Link the official
+  page, not a blog post or another linter.
+- `checkedAt`: the day you read that page and compared the rule with it, as
+  `YYYY-MM-DD`. Do not copy the date from another rule.
+- `rationale`: one sentence on why the rule exists.
+
+If no document says what the rule checks, it is style advice: set
+`advisory: true` instead of `source` and `checkedAt`. An advisory rule is off
+by default. Add a fixture folder under `test/fixtures/lint/` with a `pass` and
+a `fail` project, a row in the README table, and a CHANGELOG line. A weekly
+workflow lists rules whose `checkedAt` is older than 90 days; when you re-read
+a source, update the date in the same pull request as any change to the rule.
+
 ## Adding a secret rule
 
 A new rule is the smallest useful change: one entry and one test. To ask for

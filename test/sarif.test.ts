@@ -124,6 +124,8 @@ test("archive --format sarif: paths are relative to the archive repo, and a name
 test("lint --format sarif: rules carry their default level, results their line and column", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "vefkit-sarif-lint-"));
   write(path.join(dir, "CLAUDE.md"), `# A\n\nSee @docs/missing.md.\n\n## T\n\n## T\n\ntoken ${FAKE_TOKEN}\n`);
+  // memory/duplicate-heading is advisory, so it runs only when the config gives it a severity
+  write(path.join(dir, "vefkit.config.json"), JSON.stringify({ lint: { rules: { "memory/duplicate-heading": "warning" } } }));
   const { code, doc } = await sarif(lintCommand, dir, []);
   assert.equal(code, 1);
   const run = doc.runs[0]!;

@@ -99,7 +99,7 @@ test("lint prints a hostile folder name on one line", { skip }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "vefkit-printable-lint-"));
   const folder = path.join(dir, "x\x1b[2K\ny");
   mkdirSync(folder);
-  writeFileSync(path.join(folder, "CLAUDE.md"), "# A\n\n## T\n\n## T\n");
+  writeFileSync(path.join(folder, "CLAUDE.md"), "# A\n\nSee @docs/missing.md.\n");
   const { lines } = await run(lintCommand, dir, []);
   assertOneLineEach(lines);
   assert.equal(lines[0], "x\\x1b[2K\\ny/CLAUDE.md");

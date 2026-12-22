@@ -611,20 +611,38 @@ CLAUDE.md
 ✗ Lint: 1 error, 0 warnings in 1 of 4 files.
 ```
 
+Every rule names the vendor document or specification it enforces and the day
+it was last compared with it. `vefkit lint --explain <rule>` prints both with
+the reason for the rule, and `vefkit rules --lint` lists them all. A rule with
+no such document behind it is advisory: it is `off` until you give it a
+severity under `lint.rules`.
+
+```text
+$ vefkit lint --explain skill/name-mismatch
+skill/name-mismatch
+  The skill name must be kebab-case and equal to its folder name
+
+  Why:      The specification limits a name to lowercase letters, digits and single hyphens, at most 64 characters, and requires it to equal the folder name.
+  Default:  error
+  Files:    skill
+  Source:   https://agentskills.io/specification
+  Checked:  2026-12-22
+```
+
 | Rule | Default | Checks | `--fix` |
 | --- | --- | --- | --- |
 | `no-secrets` | error | A credential in a skill, `.mcp.json`, settings or `.claude` Markdown file, found with the same rules as `vefkit archive`. The value is never printed. | |
 | `memory/broken-reference` | error | An `@path` import or a relative Markdown link in `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md` points to a file that does not exist. | |
 | `memory/too-long` | warning | The file has more lines than `maxLines` (default 400). | |
 | `memory/no-secrets` | error | A credential in a memory file, which every session loads. | |
-| `memory/duplicate-heading` | warning | The same heading appears twice at one level of the same section. | |
+| `memory/duplicate-heading` | off | The same heading appears twice at one level of the same section. | |
 | `memory/dead-command` | warning | A command such as `npm run build` names a script that the nearest `package.json` does not have. | |
 | `skill/frontmatter` | error | `SKILL.md` has no frontmatter, the frontmatter cannot be read, `name` or `description` is missing or empty, or the description is over 1,024 characters. | |
 | `skill/name-mismatch` | error | The skill `name` is not kebab-case (lowercase letters, digits, single hyphens, at most 64 characters) or differs from its folder name. | yes |
 | `skill/vague-description` | warning | The description is under 40 characters (`minLength`) or never says when to use the skill. | |
 | `skill/broken-link` | error | A relative link, or a bundled file named in inline code (`scripts/…`, `references/…`, `assets/…`), does not exist. | |
 | `skill/too-long` | warning | The body after the frontmatter has more lines than `maxLines` (default 500). | |
-| `skill/frontmatter-whitespace` | warning | Trailing whitespace on a frontmatter line, or no newline at the end of `SKILL.md`. | yes |
+| `skill/frontmatter-whitespace` | off | Trailing whitespace on a frontmatter line, or no newline at the end of `SKILL.md`. | yes |
 | `mcp/invalid-json` | error | `.mcp.json` does not parse; the finding carries the line and column of the first error. | |
 | `mcp/schema` | error | A server has neither `command` nor `url`, a `url` without `type`, an unknown `type`, or a field of the wrong type (`command`, `args`, `env`, `url`, `headers`). | |
 | `mcp/hard-coded-secret` | error | A string in `.mcp.json` (`env`, `headers`, `args` or anywhere else) matches a secret rule. The message names the field and suggests `${VAR}`; the value is never printed. | |

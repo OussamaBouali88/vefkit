@@ -5,7 +5,8 @@ import { discover } from "../lint/discover.js";
 import { runRules } from "../lint/engine.js";
 import { applyFixes, unifiedDiff, withText } from "../lint/fix.js";
 import { formatJson, formatText, totals, type LintReport } from "../lint/report.js";
-import type { LintConfig } from "../lint/types.js";
+import { defaultSeverity, type LintConfig, type LintRule } from "../lint/types.js";
+import { closest } from "../closest.js";
 import { LINT_RULES } from "../lint/rules/index.js";
 import { parseFormat } from "../output.js";
 import { lintSarif } from "../sarif.js";
@@ -25,6 +26,26 @@ async function lintConfig(cwd: string, explicit?: string): Promise<LintConfig> {
     if (explicit || !missing) throw err;
     return { rules: {} };
   }
+}
+
+/** What `vefkit lint --explain <rule>` prints: what the rule checks, why, and what it is based on. */
+export function explainRule(rule: LintRule): string[] {
+  const lines = [
+    rule.id,
+    `  ${rule.description}`,
+    "",
+    `  Why:      ${rule.rationale}`,
+    `  Default:  ${defaultSeverity(rule)}${rule.advisory ? ` (advisory; "${rule.severity}" is the usual setting)` : ""}`,
+    `  Files:    ${rule.kinds.join(", ")}`,
+  ];
+  if (rule.advisory) {
+    lines.push("  Source:   none. This is advice, not something a vendor document requires.");
+    lines.push(`  Enable:   { "lint": { "rules": { "${rule.id}": "${rule.severity}" } } }`);
+  } else {
+    lines.push(`  Source:   ${rule.source}`);
+    lines.push(`  Checked:  ${rule.checkedAt}`);
+  }
+  return lines;
 }
 
 export const lintCommand: Command = {
@@ -54,6 +75,8 @@ Options:
                             then report what is left
   -n, --dry-run             with --fix: print the changes as a diff, write nothing
   -c, --config <path>       config file (default: ./vefkit.config.json, if present)
+      --explain <rule>      print why a rule exists, the document it enforces and
+                            the day it was last compared with it; checks nothing
   -h, --help                show this help
 
 Exit codes: 0 no errors, 1 an error finding or too many warnings,
@@ -69,11 +92,23 @@ Exit codes: 0 no errors, 1 an error finding or too many warnings,
         fix: { type: "boolean" },
         "dry-run": { type: "boolean", short: "n" },
         config: { type: "string", short: "c" },
+        explain: { type: "string" },
         help: { type: "boolean", short: "h" },
       },
     });
     if (values.help) {
       log(this.usage);
+      return 0;
+    }
+    if (values.explain !== undefined) {
+      const rule = LINT_RULES.find((candidate) => candidate.id === values.explain);
+      if (!rule) {
+        const suggestion = closest(values.explain, LINT_RULES.map((candidate) => candidate.id));
+        throw new ConfigError(
+          `--explain: no rule "${values.explain}"${suggestion ? `; did you mean "${suggestion}"?` : ""}\n  "vefkit rules --lint" lists them`,
+        );
+      }
+      for (const line of explainRule(rule)) log(line);
       return 0;
     }
     const format = parseFormat(values.format, ["text", "json", "sarif"]);

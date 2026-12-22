@@ -10,6 +10,10 @@ export const noSecrets: LintRule = {
   id: "no-secrets",
   severity: "error",
   description: "A credential is written in a skill, a settings file or a .claude Markdown file",
+  rationale:
+    "A credential in a skill, a settings file or a .claude document is read by every agent session and travels with the repository.",
+  source: "https://cwe.mitre.org/data/definitions/798.html",
+  checkedAt: "2026-12-22",
   kinds: ["skill", "settings", "doc"],
   check(file) {
     return scanText(file.text).map((finding) => ({

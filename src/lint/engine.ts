@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { LINT_RULES } from "./rules/index.js";
-import type { LintConfig, LintFile, LintFinding, LintRule, RuleContext } from "./types.js";
+import { defaultSeverity, type LintConfig, type LintFile, type LintFinding, type LintRule, type RuleContext } from "./types.js";
 
 export interface LintEnvironment {
   exists?: (abs: string) => boolean;
@@ -27,7 +27,7 @@ export function runRules(
   const findings: LintFinding[] = [];
   for (const rule of rules) {
     const setting = config.rules[rule.id];
-    const severity = setting?.severity ?? rule.severity;
+    const severity = setting?.severity ?? defaultSeverity(rule);
     if (severity === "off") continue;
     const ctx: RuleContext = {
       options: setting?.options ?? {},

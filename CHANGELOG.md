@@ -11,6 +11,12 @@ release notes can credit its author.
 
 ### Added
 
+- Every lint rule names the document it enforces (`source`), the day it was
+  last compared with it (`checkedAt`) and a one-sentence `rationale`; a rule
+  without a source does not compile unless it is marked `advisory`. `vefkit
+  lint --explain <rule>` prints them, `vefkit rules --lint` lists them, SARIF
+  carries the source as `helpUri`, and a weekly workflow lists rules checked
+  more than 90 days ago (#72).
 - README has an FAQ: how vefkit differs from rsync plus cron, whether anything
   is uploaded, what a found secret does, private remotes, and why `.jsonl`
   transcripts are skipped (#33).
@@ -180,6 +186,9 @@ release notes can credit its author.
 
 ### Changed
 
+- `memory/duplicate-heading` and `skill/frontmatter-whitespace` are advisory
+  (no vendor document behind them) and now off by default; give them a severity
+  under `lint.rules` to keep them (#72).
 - Release notes: `.github/release.yml` groups merged pull requests by label and
   leaves out bot accounts, and the entries under "Unreleased" that came from a
   pull request name their author (#53).

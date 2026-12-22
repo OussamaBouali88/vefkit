@@ -3,7 +3,7 @@ import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
 import * as git from "./git.js";
-import { scanFile } from "./secrets.js";
+import { buildSecretRules, disabledRulesNotice, scanFile, type SecretsConfig } from "./secrets.js";
 import {
   applyPlan,
   createAllowMatcher,
@@ -28,6 +28,8 @@ export interface ArchiveOptions {
   configFile?: string;
   /** true when the sources are still the ones `vefkit init` wrote */
   starterConfig?: boolean;
+  /** custom and disabled secret rules (the `secrets` section of the config) */
+  secrets?: SecretsConfig;
   /** test seam: runs after the pre-copy scan and before any file is copied */
   beforeCopy?: () => void;
 }
@@ -242,7 +244,11 @@ export function runArchive(
   }
   // 0. A file or folder name is committed too. Check the names first, so the
   //    plan below never prints one that holds a secret.
-  const named = scanNames(plans, createAllowMatcher(config));
+  const rules = buildSecretRules(options.secrets);
+  // a weakened scan stays visible in every run
+  const weakened = disabledRulesNotice(options.secrets);
+  if (weakened) log(`! ${weakened}`);
+  const named = scanNames(plans, createAllowMatcher(config), rules);
   if (named.length) {
     log("");
     log(`✗ Secret scan blocked the commit: ${plural(named.length, "file")} with a secret in the file or folder name.`);
@@ -262,8 +268,8 @@ export function runArchive(
 
   // 1. Scan what is about to enter the archive, before a single byte is written.
   const isAllowed = createAllowMatcher(config);
-  const index = options.index ? new ArchiveIndex(config, plans) : undefined;
-  const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture);
+  const index = options.index ? new ArchiveIndex(config, plans, rules) : undefined;
+  const scan = scanPlan(plans, isAllowed, config.maxFileSize, index?.capture, rules);
   result.secrets = scan.secrets;
   result.allowed = scan.allowed;
   result.unscanned = scan.unscanned;
@@ -316,7 +322,7 @@ export function runArchive(
     if (change.status === "D" || isAllowed(change.path)) continue;
     const file = path.join(config.repo, change.path);
     const generated = config.sources.some((s) => s.sessions && change.path.startsWith(`${s.to}/`));
-    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize, !generated);
+    const scan = scanFile(git.stagedBytes(config.repo, change.path), config.maxFileSize, !generated, rules);
     result.unscanned = result.unscanned.filter((u) => u.rel !== change.path);
     if (scan.unscanned) result.unscanned.push({ rel: change.path, reason: scan.unscanned });
     if (scan.findings.length) result.secrets.push({ rel: change.path, file, findings: scan.findings });

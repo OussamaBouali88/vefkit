@@ -215,7 +215,12 @@ export interface FileScan {
  * file that cannot be read (binary, corrupt, or over the size limit once
  * decompressed) is reported as unscanned instead of passing silently.
  */
-export function scanFile(buf: Uint8Array, maxBytes: number, honorMarkers = true): FileScan {
+export function scanFile(
+  buf: Uint8Array,
+  maxBytes: number,
+  honorMarkers = true,
+  rules: readonly SecretRule[] = SECRET_RULES,
+): FileScan {
   let content = buf;
   if (buf[0] === 0x1f && buf[1] === 0x8b) {
     try {
@@ -231,12 +236,37 @@ export function scanFile(buf: Uint8Array, maxBytes: number, honorMarkers = true)
   // not fully scanned.
   if (text === null) {
     const readable = Buffer.from(content).toString("latin1").replaceAll("\0", "");
-    return { findings: scanText(readable, SECRET_RULES, honorMarkers), unscanned: "binary" };
+    return { findings: scanText(readable, rules, honorMarkers), unscanned: "binary" };
   }
-  return { findings: scanText(text, SECRET_RULES, honorMarkers), unscanned: null };
+  return { findings: scanText(text, rules, honorMarkers), unscanned: null };
 }
 
 export function scanBuffer(buf: Uint8Array): SecretFinding[] {
   const text = decodeText(buf);
   return text === null ? [] : scanText(text);
+}
+
+/** The `secrets` section of the config: built-in rules to switch off and the user's own rules. */
+export interface SecretsConfig {
+  disabledRules: string[];
+  rules: { id: string; description: string; pattern: string; flags: string }[];
+}
+
+/** The rules a run scans with: the built-in ones that are not disabled, then the custom ones. */
+export function buildSecretRules(config?: SecretsConfig): readonly SecretRule[] {
+  if (!config || (config.disabledRules.length === 0 && config.rules.length === 0)) return SECRET_RULES;
+  return [
+    ...SECRET_RULES.filter((rule) => !config.disabledRules.includes(rule.id)),
+    ...config.rules.map((rule) => ({
+      id: rule.id,
+      description: rule.description,
+      // every rule is used with matchAll, which needs the global flag
+      regex: new RegExp(rule.pattern, `g${rule.flags}`),
+    })),
+  ];
+}
+
+/** One line that keeps a weakened scan visible, or null when no rule is disabled. */
+export function disabledRulesNotice(config?: SecretsConfig): string | null {
+  return config?.disabledRules.length ? `secret rules disabled: ${config.disabledRules.join(", ")}` : null;
 }

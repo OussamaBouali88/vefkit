@@ -8,6 +8,13 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- Custom secret rules and `disabledRules`: a top-level `secrets` section in the
+  config adds your own patterns (`id`, `description`, `pattern`, optional
+  `flags: "i"`) and switches built-in rules off. Invalid ids, duplicate ids,
+  patterns that do not compile or that match the empty string are config errors
+  that name the field. Every run prints `secret rules disabled: …` when the
+  scan is weakened. `vefkit archive` and `vefkit index` read the section;
+  `vefkit scan` applies it with the new `--config <path>` option (#40).
 - `vefkit lint` security rules for content a reviewer does not see or that runs
   code: `security/invisible-unicode` (zero-width characters, bidirectional
   controls and Unicode tags, with code point and column),

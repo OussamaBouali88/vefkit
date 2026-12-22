@@ -14,7 +14,7 @@ import {
 import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { createExcludeMatcher, formatSize, isProtectedPath, type ExcludeMatcher } from "./exclude.js";
-import { scanFile, scanText, SECRET_RULES, type SecretFinding } from "./secrets.js";
+import { scanFile, scanText, SECRET_RULES, type SecretFinding, type SecretRule } from "./secrets.js";
 import { planSessions, type SessionInput } from "./session-plan.js";
 
 /** An archive destination passes through a symlink. Not a ConfigError: the CLI maps it to exit code 3. */
@@ -299,6 +299,7 @@ export function scanPlan(
   maxBytes: number,
   /** Let an index preview use the same bytes without opening sources again. */
   onFile?: (rel: string, content: Buffer) => void,
+  rules: readonly SecretRule[] = SECRET_RULES,
 ): ScanResult {
   const result: ScanResult = { secrets: [], allowed: [], unscanned: [] };
   for (const plan of plans) {
@@ -311,7 +312,7 @@ export function scanPlan(
       if (allowed) continue;
       // A session page is transcript text: a marker in it was not put there by
       // the person who owns the archive, so it cannot accept a finding.
-      const scan = scanFile(content, maxBytes, !plan.source.sessions);
+      const scan = scanFile(content, maxBytes, !plan.source.sessions, rules);
       if (scan.unscanned) result.unscanned.push({ rel: file.rel, reason: scan.unscanned });
       if (scan.findings.length) result.secrets.push({ rel: file.rel, file: file.src ?? file.rel, findings: scan.findings });
     }
@@ -418,16 +419,17 @@ export function applyPlan(config: ArchiveConfig, plans: readonly SourcePlan[]): 
 export function scanNames(
   plans: readonly SourcePlan[],
   isAllowed: (repoRel: string) => boolean = () => false,
+  rules: readonly SecretRule[] = SECRET_RULES,
 ): FileFindings[] {
   const out: FileFindings[] = [];
   for (const plan of plans) {
     for (const file of [...plan.add, ...plan.modify]) {
       if (isAllowed(file.rel)) continue;
       const name = file.rel.replace(/[\r\n]+/g, " ");
-      const findings = scanText(name, SECRET_RULES, false);
+      const findings = scanText(name, rules, false);
       if (findings.length === 0) continue;
       let masked = name;
-      for (const rule of SECRET_RULES) masked = masked.replace(rule.regex, "********");
+      for (const rule of rules) masked = masked.replace(rule.regex, "********");
       // line 0 marks a finding in the name; the masked path stands in for the real one everywhere
       out.push({ rel: masked, file: masked, findings: findings.map((f) => ({ ...f, line: 0 })) });
     }

@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { findProtectedReinclude, isProtectedPath, parseSize } from "./archive/exclude.js";
+import { SECRET_RULES, type SecretsConfig } from "./archive/secrets.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import type { LintConfig, RuleSetting } from "./lint/types.js";
 
@@ -46,6 +47,8 @@ export interface VefkitConfig {
   file: string;
   archive?: ArchiveConfig;
   lint?: LintConfig;
+  /** custom and disabled secret rules, for every command that scans */
+  secrets?: SecretsConfig;
 }
 
 export function expandHome(p: string, home: string = homedir()): string {
@@ -247,6 +250,68 @@ export function parseArchiveConfig(raw: unknown, baseDir: string, home?: string)
   };
 }
 
+const SECRETS_KEYS = ["disabledRules", "rules"];
+const SECRET_RULE_KEYS = ["id", "description", "pattern", "flags"];
+
+/**
+ * `secrets.disabledRules` switches built-in rules off; `secrets.rules` adds
+ * the user's own. Every mistake is a config error that names the field: a
+ * rule that silently does not run is worse than a run that stops.
+ */
+export function parseSecretsConfig(raw: unknown): SecretsConfig {
+  if (!isRecord(raw)) throw new ConfigError(`"secrets" must be an object`);
+  rejectUnknownKeys(raw, SECRETS_KEYS, "secrets");
+  const builtIn = SECRET_RULES.map((rule) => rule.id);
+
+  const disabledRules: string[] = [];
+  if (raw.disabledRules !== undefined) {
+    if (!Array.isArray(raw.disabledRules) || raw.disabledRules.some((id) => typeof id !== "string")) {
+      throw new ConfigError(`secrets.disabledRules must be an array of rule ids`);
+    }
+    for (const id of raw.disabledRules as string[]) {
+      if (!builtIn.includes(id)) {
+        const suggestion = closestKey(id, builtIn);
+        throw new ConfigError(
+          `secrets.disabledRules: "${id}" is not a built-in rule${suggestion ? ` (did you mean "${suggestion}"?)` : ""}\n  rules: ${builtIn.join(", ")}`,
+        );
+      }
+      if (!disabledRules.includes(id)) disabledRules.push(id);
+    }
+  }
+
+  const rules: SecretsConfig["rules"] = [];
+  if (raw.rules !== undefined) {
+    if (!Array.isArray(raw.rules)) throw new ConfigError(`secrets.rules must be an array`);
+    raw.rules.forEach((entry: unknown, i: number) => {
+      const where = `secrets.rules[${i}]`;
+      if (!isRecord(entry)) throw new ConfigError(`${where} must be an object with "id", "description" and "pattern"`);
+      rejectUnknownKeys(entry, SECRET_RULE_KEYS, where);
+      for (const key of ["id", "description", "pattern"]) {
+        if (typeof entry[key] !== "string" || !(entry[key] as string).trim()) {
+          throw new ConfigError(`${where}.${key} is required and must be a non-empty string`);
+        }
+      }
+      const id = entry.id as string;
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw new ConfigError(`${where}.id "${id}" must be kebab-case (a-z, 0-9, single hyphens)`);
+      if (builtIn.includes(id)) throw new ConfigError(`${where}.id "${id}" is the id of a built-in rule; choose another id`);
+      if (rules.some((rule) => rule.id === id)) throw new ConfigError(`${where}.id "${id}" is used twice`);
+      const flags = entry.flags ?? "";
+      if (flags !== "" && flags !== "i") throw new ConfigError(`${where}.flags (rule "${id}") can only be "i"`);
+      let regex: RegExp;
+      try {
+        regex = new RegExp(entry.pattern as string, flags as string);
+      } catch (err) {
+        throw new ConfigError(`${where}.pattern (rule "${id}") is not a valid regular expression: ${(err as Error).message}`);
+      }
+      if (regex.test("")) {
+        throw new ConfigError(`${where}.pattern (rule "${id}") matches the empty string, so it would match every line`);
+      }
+      rules.push({ id, description: (entry.description as string).trim(), pattern: entry.pattern as string, flags: flags as string });
+    });
+  }
+  return { disabledRules, rules };
+}
+
 const LINT_KEYS = ["rules"];
 
 /**
@@ -286,6 +351,7 @@ export function parseConfig(raw: unknown, file: string, home?: string): VefkitCo
     config.archive = parseArchiveConfig(raw.archive, path.dirname(file), home);
   }
   if (raw.lint !== undefined) config.lint = parseLintConfig(raw.lint);
+  if (raw.secrets !== undefined) config.secrets = parseSecretsConfig(raw.secrets);
   return config;
 }
 

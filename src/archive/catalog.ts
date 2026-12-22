@@ -4,7 +4,7 @@ import { ConfigError, type ArchiveConfig } from "../config.js";
 import { createExcludeMatcher, isProtectedPath } from "./exclude.js";
 import * as git from "./git.js";
 import { markdownLabel, relativeLink } from "./markdown.js";
-import { decodeText, scanFile, type SecretFinding } from "./secrets.js";
+import { decodeText, scanFile, type SecretFinding, type SecretRule } from "./secrets.js";
 import { walkSource, type SourcePlan } from "./sync.js";
 
 export const INDEX = "INDEX.md";
@@ -85,7 +85,11 @@ export class ArchiveIndex {
   private readonly pending = new Map<string, string | null>();
   private readonly active = new Set<string>();
 
-  constructor(private readonly config: ArchiveConfig, plans?: readonly SourcePlan[]) {
+  constructor(
+    private readonly config: ArchiveConfig,
+    plans?: readonly SourcePlan[],
+    private readonly rules?: readonly SecretRule[],
+  ) {
     for (const { to } of config.sources) {
       if (/^index\.md(?:\/|$)/i.test(to) || isProtectedPath(to)) {
         throw new ConfigError("Cannot index archive target " + to);
@@ -151,7 +155,7 @@ export class ArchiveIndex {
     }
     const content = Buffer.from(lines.join("\n"));
     if (content.length > maxFileSize) throw new ConfigError(INDEX + " exceeds maxFileSize");
-    const findings = scanFile(content, maxFileSize).findings;
+    const findings = scanFile(content, maxFileSize, true, this.rules).findings;
     return { content, changed: !old?.equals(content), counts, findings };
   }
 

@@ -11,9 +11,16 @@ import {
   type ExcludeMatcher,
 } from "../archive/exclude.js";
 import { formatSkippedSummary } from "../archive/run.js";
-import { scanFile as scanBytes, type SecretFinding } from "../archive/secrets.js";
+import {
+  buildSecretRules,
+  disabledRulesNotice,
+  scanFile as scanBytes,
+  SECRET_RULES,
+  type SecretFinding,
+  type SecretRule,
+} from "../archive/secrets.js";
 import { walkSource, type SkippedEntry } from "../archive/sync.js";
-import { ConfigError, expandHome } from "../config.js";
+import { ConfigError, expandHome, loadConfig } from "../config.js";
 import { parseFormat, scanReport, toJson } from "../output.js";
 import type { Command } from "./types.js";
 
@@ -134,6 +141,8 @@ export function scanPaths(
   onUnsupportedGitignore?: (where: string, pattern: string) => void,
   /** called when a `.gitignore` exists but cannot be applied (too large or unreadable) */
   onGitignoreNotice?: (where: string, reason: string) => void,
+  /** the secret rules to scan with (custom and disabled rules from a config) */
+  rules: readonly SecretRule[] = SECRET_RULES,
 ): ScanResult {
   const baseMatcher = createExcludeMatcher(exclude, asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
   const credentialMatcher = createExcludeMatcher(CREDENTIAL_NAME_PATTERNS, []);
@@ -154,7 +163,7 @@ export function scanPaths(
       return;
     }
     // the same check `vefkit archive` runs: gzip is unpacked in memory first
-    const found = scanBytes(buf, MAX_FILE_SIZE);
+    const found = scanBytes(buf, MAX_FILE_SIZE, true, rules);
     // a binary-looking file is not counted as scanned, but a token found in it is still reported
     if (found.unscanned !== null && found.findings.length) result.secrets.push({ file: display(abs), findings: found.findings });
     if (found.unscanned !== null) {
@@ -336,6 +345,8 @@ Options:
       --gitignore          apply each folder's root .gitignore as extra excludes
   -v, --verbose            list every skipped file
       --format <text|json> report for people (default) or one JSON document
+  -c, --config <path>      apply the "secrets" section of this config file
+                           (custom and disabled rules); nothing else is read
   -h, --help               show this help
 
 Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
@@ -350,6 +361,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
         gitignore: { type: "boolean" },
         verbose: { type: "boolean", short: "v" },
         format: { type: "string" },
+        config: { type: "string", short: "c" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -359,6 +371,9 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     }
     const format = parseFormat(values.format, ["text", "json"]);
 
+    // A config is read only when it is named: scan stays usable in any folder, with no surprises.
+    const secrets = values.config ? (await loadConfig(cwd, values.config)).secrets : undefined;
+    const weakened = disabledRulesNotice(secrets);
     const unsupported: { where: string; pattern: string }[] = [];
     const notices: { where: string; reason: string }[] = [];
     const result = scanPaths(
@@ -373,11 +388,13 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       (where, reason) => {
         notices.push({ where, reason });
       },
+      buildSecretRules(secrets),
     );
     if (format === "json") {
-      log(toJson(scanReport(result, notices)));
+      log(toJson(scanReport(result, notices, secrets?.disabledRules)));
       return result.secrets.length ? 1 : 0;
     }
+    if (weakened) log(`! ${weakened}`);
     const counts = `${plural(result.scanned, "file")} scanned, ${result.skipped.length} skipped`;
 
     if (result.secrets.length) {

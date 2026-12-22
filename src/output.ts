@@ -35,7 +35,7 @@ function rows(file: string, findings: readonly SecretFinding[]): SecretRow[] {
 }
 
 /** The `vefkit archive --format json` document, built from the same result the text report prints. */
-export function archiveReport(result: ArchiveResult) {
+export function archiveReport(result: ArchiveResult, disabledRules: readonly string[] = []) {
   return {
     status: result.status,
     sources: result.plans.map((plan) => ({
@@ -51,13 +51,18 @@ export function archiveReport(result: ArchiveResult) {
     secrets: result.secrets.flatMap((file) => rows(file.file, file.findings).map((row) => ({ ...row, archivePath: file.rel }))),
     allowed: result.allowed,
     unscanned: result.unscanned.map((entry) => ({ file: entry.rel, reason: entry.reason })),
+    disabledRules: [...disabledRules],
     commit: result.commit ?? null,
     pushed: result.pushed,
   };
 }
 
 /** The `vefkit scan --format json` document. */
-export function scanReport(result: ScanResult, notices: readonly { where: string; reason: string }[] = []) {
+export function scanReport(
+  result: ScanResult,
+  notices: readonly { where: string; reason: string }[] = [],
+  disabledRules: readonly string[] = [],
+) {
   return {
     status: result.secrets.length ? "findings" : result.unscanned.length ? "unchecked" : "clean",
     scanned: result.scanned,
@@ -65,6 +70,7 @@ export function scanReport(result: ScanResult, notices: readonly { where: string
     secrets: result.secrets.flatMap((file) => rows(file.file, file.findings)),
     unscanned: result.unscanned,
     notices: notices.map((notice) => `${notice.where} was not applied (${notice.reason})`),
+    disabledRules: [...disabledRules],
   };
 }
 

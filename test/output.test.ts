@@ -71,6 +71,7 @@ test("archive --format json: a dry run, a commit, a clean run and a blocked run 
     secrets: [],
     allowed: [],
     unscanned: [],
+    disabledRules: [],
     commit: null,
     pushed: false,
   });
@@ -124,7 +125,7 @@ test("scan --format json: clean, findings and unchecked runs are one JSON docume
   write(path.join(dir, "node_modules/x.js"), "x\n");
   const clean = await json(scanCommand, dir, []);
   assert.equal(clean.code, 0);
-  assert.deepEqual(clean.doc, { status: "clean", scanned: 1, skipped: 1, secrets: [], unscanned: [], notices: [] });
+  assert.deepEqual(clean.doc, { status: "clean", scanned: 1, skipped: 1, secrets: [], unscanned: [], notices: [], disabledRules: [] });
 
   write(path.join(dir, "notes/b.md"), `one\ntwo ${FAKE_TOKEN}\n`);
   const found = await json(scanCommand, dir, []);

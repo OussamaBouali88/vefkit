@@ -437,6 +437,41 @@ know that a random-looking string in prose is your password. For repos that
 matter, also turn on your git host's push protection
 (see [Keep your archive private](#keep-your-archive-private)).
 
+### Custom rules and disabled rules
+
+Teams have their own token formats, and sometimes one built-in rule is too
+noisy for a set of files. A top-level `secrets` section in `vefkit.config.json`
+covers both:
+
+```json
+{
+  "secrets": {
+    "disabledRules": ["jwt"],
+    "rules": [
+      { "id": "acme-key", "description": "ACME internal key", "pattern": "\\bacme_[a-z0-9]{32}\\b" }
+    ]
+  }
+}
+```
+
+- `disabledRules` lists built-in rule ids to switch off (`vefkit rules` prints
+  them). An unknown id is a config error that lists the valid ids.
+- `rules` adds your own. `id` is kebab-case and must not be the id of a
+  built-in rule. `pattern` is a JavaScript regular expression source; in JSON
+  every backslash is written twice. `flags` is optional and can only be `"i"`.
+- A pattern that does not compile, or that matches the empty string, is a
+  config error (exit code `2`) that names the rule.
+- Custom findings print like built-in ones, with a redacted preview, and block
+  the commit the same way.
+- When rules are disabled, every run prints one line, for example
+  `! secret rules disabled: jwt`, so a weakened scan stays visible. In
+  `--format json` output the same ids are in `disabledRules`.
+
+`vefkit archive` and `vefkit index` read the section from their config.
+`vefkit scan` reads no config by default; pass `--config <path>` to scan with
+the same rules. Patterns run on every line of every scanned file: keep them
+anchored and simple, because a slow expression slows the whole run.
+
 ### Scan any folder
 
 The same rules run on their own, with no config file and no git repo:
@@ -702,6 +737,7 @@ vefkit archive --dry-run --format json | jq '.status'
   ],
   "allowed": [],
   "unscanned": [{ "file": "notes/logo.png", "reason": "binary" }],
+  "disabledRules": [],
   "commit": null,
   "pushed": false
 }
@@ -735,7 +771,8 @@ vefkit archive --dry-run --format json | jq '.status'
     }
   ],
   "unscanned": [{ "file": "backup.gz", "reason": "gzip could not be read" }],
-  "notices": []
+  "notices": [],
+  "disabledRules": []
 }
 ```
 
@@ -743,6 +780,8 @@ vefkit archive --dry-run --format json | jq '.status'
   but some files could not be checked (listed in `unscanned`).
 - `scanned` and `skipped` are file counts.
 - `notices` holds messages about a `.gitignore` that could not be applied.
+- `disabledRules`, in both documents, lists the built-in secret rules that the
+  config switched off (see [Custom rules and disabled rules](#custom-rules-and-disabled-rules)).
 
 Keys are only added in a minor release; removing or renaming one is a breaking
 change. For the lint document see [Lint output](#lint-output).
@@ -784,6 +823,7 @@ vefkit scan [path...] [options]
       --as-archive         also skip secret files and transcripts, as archive does
   -v, --verbose            list every skipped file
       --format <text|json> report for people (default) or one JSON document
+  -c, --config <path>      apply the "secrets" section of this config file
 
 vefkit doctor [options]  check Node, git, the config, the archive repo and
                          every source folder; changes nothing

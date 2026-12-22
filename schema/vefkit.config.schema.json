@@ -289,6 +289,60 @@
           }
         }
       }
+    },
+    "secrets": {
+      "description": "Custom and disabled secret rules, for \"vefkit archive\", \"vefkit index\" and \"vefkit scan --config\".",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "disabledRules": {
+          "description": "Ids of built-in rules to switch off (see \"vefkit rules\"). Every run prints which rules are disabled.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "rules": {
+          "description": "Your own secret rules, checked after the built-in ones.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "description",
+              "pattern"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "description": "Kebab-case id, different from every built-in rule id.",
+                "type": "string",
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              },
+              "description": {
+                "description": "Shown in findings, for example \"ACME internal key\".",
+                "type": "string",
+                "minLength": 1
+              },
+              "pattern": {
+                "description": "JavaScript regular expression source. It must not match the empty string.",
+                "type": "string",
+                "minLength": 1
+              },
+              "flags": {
+                "description": "Only \"i\" (ignore case) is allowed.",
+                "type": "string",
+                "enum": [
+                  "",
+                  "i"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

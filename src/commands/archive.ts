@@ -66,11 +66,12 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
         verbose: values.verbose,
         configFile: config.file,
         starterConfig: isStarterSources(config.archive.sources),
+        ...(config.secrets ? { secrets: config.secrets } : {}),
       },
       // JSON mode prints one document: the progress lines are dropped, not mixed in
       format === "json" ? () => {} : log,
     );
-    if (format === "json") log(toJson(archiveReport(result)));
+    if (format === "json") log(toJson(archiveReport(result, config.secrets?.disabledRules)));
     return result.status === "blocked" ? 1 : 0;
   },
 };

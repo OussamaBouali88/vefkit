@@ -8,6 +8,8 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- Secret rule `sendgrid-key`: `SG.`, 22 characters, a dot and 43 characters (69
+  in all, the length SendGrid states for every API key) (#49).
 - Secret rule `replicate-token`: 40 characters that start with `r8_`, as the
   Replicate API token documentation describes them (#99).
 - Secret rule `openrouter-key`: `sk-or-v1-` followed by 64 lowercase

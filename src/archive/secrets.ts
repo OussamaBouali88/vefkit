@@ -147,6 +147,13 @@ export const SECRET_RULES: readonly SecretRule[] = [
     rotate: "https://replicate.com/account/api-tokens",
   },
   {
+    // "SG.", two parts, 69 characters in all (SendGrid support: keys are always 69 characters long)
+    id: "sendgrid-key",
+    description: "SendGrid API key",
+    regex: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g,
+    rotate: "https://app.sendgrid.com/settings/api_keys",
+  },
+  {
     // `curl -u user:password` and `--user user:password`. A lone user name
     // (curl prompts) and shell variables are not findings. The gap between
     // "curl" and the flag is bounded so a long line stays linear.

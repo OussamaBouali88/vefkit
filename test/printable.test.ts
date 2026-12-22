@@ -8,7 +8,7 @@ import { archiveCommand } from "../src/commands/archive.js";
 import { lintCommand } from "../src/commands/lint.js";
 import { scanCommand } from "../src/commands/scan.js";
 import type { Command } from "../src/commands/types.js";
-import { printable } from "../src/printable.js";
+import { portable, printable, printablePath } from "../src/printable.js";
 
 // git needs an identity to commit; keep the tests independent of the machine's config
 Object.assign(process.env, {
@@ -103,4 +103,44 @@ test("lint prints a hostile folder name on one line", { skip }, async () => {
   const { lines } = await run(lintCommand, dir, []);
   assertOneLineEach(lines);
   assert.equal(lines[0], "x\\x1b[2K\\ny/CLAUDE.md");
+});
+
+test("portable writes a path with forward slashes on every operating system", () => {
+  assert.equal(portable("notes\\sub\\a.md", "\\"), "notes/sub/a.md");
+  assert.equal(portable("C:\\Users\\dev\\notes\\a.md", "\\"), "C:/Users/dev/notes/a.md");
+  assert.equal(portable("notes/sub/a.md", "\\"), "notes/sub/a.md");
+  // where "/" is the separator a backslash is part of a file name and is kept
+  assert.equal(portable("odd\\name.md", "/"), "odd\\name.md");
+  assert.equal(printablePath("a/b\n.md"), "a/b\\n.md");
+});
+
+test("no path in a JSON report holds the platform separator, and a Latin-1 file shows in the summary", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-portable-"));
+  mkdirSync(path.join(dir, "notes", "deep"), { recursive: true });
+  writeFileSync(path.join(dir, "notes", "deep", "token.md"), `${FAKE_TOKEN}\n`);
+  writeFileSync(path.join(dir, "notes", "deep", "latin1.txt"), Buffer.from("caf\u00e9\n", "latin1"));
+  writeFileSync(path.join(dir, "notes", "deep", "broken.gz"), Buffer.from([0x1f, 0x8b, 0x08, 0x00, 0xff, 0xff]));
+  mkdirSync(path.join(dir, ".claude", "skills", "demo"), { recursive: true });
+  writeFileSync(path.join(dir, ".claude", "skills", "demo", "SKILL.md"), "no frontmatter\n");
+
+  const paths = (value: unknown, key = ""): string[] =>
+    Array.isArray(value)
+      ? value.flatMap((item) => paths(item, key))
+      : value && typeof value === "object"
+        ? Object.entries(value).flatMap(([k, v]) => paths(v, k))
+        : typeof value === "string" && ["file", "archivePath", "from", "allowed"].includes(key)
+          ? [value]
+          : [];
+  for (const command of [scanCommand, lintCommand]) {
+    const { lines } = await run(command, dir, ["--format", "json"]);
+    const found = paths(JSON.parse(lines.join("\n")));
+    assert.ok(found.length > 0, command.name);
+    // on POSIX "\\" is an ordinary character, so only assert where it is the separator
+    for (const file of found) assert.ok(path.sep === "/" || !file.includes(path.sep), file);
+    assert.ok(found.some((file) => file.includes("/")), found.join(", "));
+  }
+
+  const { lines } = await run(scanCommand, dir, []);
+  assert.match(lines.join("\n"), /2 files scanned, 2 skipped/);
+  assert.ok(lines.some((line) => /not text/.test(line)), lines.join("|"));
 });

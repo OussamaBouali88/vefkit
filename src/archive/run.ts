@@ -3,7 +3,7 @@ import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
 import * as git from "./git.js";
-import { printable } from "../printable.js";
+import { printablePath } from "../printable.js";
 import { buildSecretRules, disabledRulesNotice, scanFile, type SecretsConfig } from "./secrets.js";
 import {
   applyPlan,
@@ -47,7 +47,7 @@ export interface ArchiveResult {
   secrets: FileFindings[];
   /** repo-relative paths that skipped the secret scan (`archive.allowSecrets`) */
   allowed: string[];
-  /** files archived without a readable scan (binary, or gzip that is corrupt or too large), with the reason */
+  /** files archived without a readable scan (binary, not UTF-8 text, or gzip that is corrupt or too large), with the reason */
   unscanned: { rel: string; reason: string }[];
   commit?: { hash: string; message: string };
   pushed: boolean;
@@ -63,7 +63,7 @@ function plural(n: number, word: string): string {
 
 function printList(log: Logger, sign: string, items: readonly string[], verbose: boolean): void {
   const shown = verbose ? items : items.slice(0, LIST_LIMIT);
-  for (const item of shown) log(`    ${sign} ${printable(item)}`);
+  for (const item of shown) log(`    ${sign} ${printablePath(item)}`);
   if (items.length > shown.length) log(`    … ${items.length - shown.length} more (use --verbose)`);
 }
 
@@ -92,14 +92,14 @@ const via = (plan: SourcePlan) => (plan.source.preset ? ` (${plan.source.preset}
 function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean): void {
   for (const plan of plans) {
     if (plan.missing) {
-      log(`- ${plan.source.from}${via(plan)} → ${plan.source.to}/  skipped (source folder missing)`);
+      log(`- ${printablePath(plan.source.from)}${via(plan)} → ${plan.source.to}/  skipped (source folder missing)`);
       continue;
     }
     // Source-side symlinks are counted next to the ordinary excludes so a
     // skipped link is visible even without --verbose (see walkSource).
     const symlinks = plan.skipped.filter((s) => s.reason === "symlink").length;
     log(
-      `✓ ${plan.source.from}${via(plan)} → ${plan.source.to}/  ` +
+      `✓ ${printablePath(plan.source.from)}${via(plan)} → ${plan.source.to}/  ` +
         `+${plan.add.length} ~${plan.modify.length} -${plan.remove.length}, ` +
         `${plan.unchanged} unchanged, ${plan.skipped.length} excluded, ` +
         `${plural(symlinks, "symlink")} skipped`,
@@ -109,7 +109,7 @@ function printPlans(log: Logger, plans: readonly SourcePlan[], verbose: boolean)
     printList(log, "-", plan.remove, verbose);
     if (!verbose && plan.skipped.length > 0) log(formatSkippedSummary(plan.skipped));
     if (verbose) {
-      for (const s of plan.skipped) log(`    ! ${printable(`${plan.source.to}/${s.rel}`)}  (${s.reason})`);
+      for (const s of plan.skipped) log(`    ! ${printablePath(`${plan.source.to}/${s.rel}`)}  (${s.reason})`);
     }
   }
 }
@@ -121,7 +121,7 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
   log(`✗ Secret scan blocked the commit: ${plural(total, "finding")} in ${plural(secrets.length, "file")}.`);
   const seenRotate = new Set<string>();
   for (const file of secrets) {
-    log(`  ${printable(file.file)}`);
+    log(`  ${printablePath(file.file)}`);
     for (const f of file.findings) log(`    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`);
   }
   for (const file of secrets) {
@@ -280,7 +280,7 @@ export function runArchive(
     report("");
     report(`✗ Secret scan blocked the commit: ${plural(named.length, "file")} with a secret in the file or folder name.`);
     for (const file of named.slice(0, LIST_LIMIT)) {
-      report(`  ${printable(file.file)}`);
+      report(`  ${printablePath(file.file)}`);
       for (const f of file.findings) report(`    name: ${f.description} [${f.rule}]  ${f.preview}`);
     }
     if (named.length > LIST_LIMIT) report(`  … ${named.length - LIST_LIMIT} more`);
@@ -305,7 +305,7 @@ export function runArchive(
     printList(log, "!", result.allowed, options.verbose ?? false);
   }
   if (result.unscanned.length) {
-    log(`! ${plural(result.unscanned.length, "file")} archived without a secret scan (binary, or gzip that is corrupt or too large once unpacked):`);
+    log(`! ${plural(result.unscanned.length, "file")} archived without a secret scan (binary, not UTF-8 text, or gzip that is corrupt or too large once unpacked):`);
     printList(log, "!", result.unscanned.map((u) => u.rel), options.verbose ?? false);
   }
   const preview = result.secrets.length ? undefined : index?.render(true);

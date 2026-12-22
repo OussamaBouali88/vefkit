@@ -259,3 +259,33 @@ test("generic-secret skips paths, URLs, variable references and variable names, 
   const withPassword = scanText(`"token_endpoint": "https://deploy:${fake}@login.example.com/token"`);
   assert.deepEqual(withPassword.map((f) => f.rule), ["url-credentials"]);
 });
+
+test("encodings and line endings: the same findings for every decodable file, and Latin-1 is counted as not text", () => {
+  const token = samples["github-token"]!;
+  const text = `first line: caf\u00e9\nkey: ${token}\nlast line`;
+  const utf16 = (bom: number[], bigEndian: boolean) => {
+    const body = Buffer.from(text, "utf16le");
+    if (bigEndian) body.swap16();
+    return Buffer.concat([Buffer.from(bom), body]);
+  };
+  const fixtures: Record<string, Buffer> = {
+    "utf-8": Buffer.from(text),
+    "utf-8 with BOM": Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text)]),
+    "utf-16 LE with BOM": utf16([0xff, 0xfe], false),
+    "utf-16 BE with BOM": utf16([0xfe, 0xff], true),
+    "CRLF": Buffer.from(text.replaceAll("\n", "\r\n")),
+    "lone CR": Buffer.from(text.replaceAll("\n", "\r")),
+  };
+  for (const [name, buf] of Object.entries(fixtures)) {
+    const scan = scanFile(buf, 1 << 20);
+    assert.deepEqual(scan.findings.map((f) => [f.rule, f.line]), [["github-token", 2]], name);
+    assert.equal(scan.unscanned, null, name);
+  }
+  // Latin-1: "é" is the single byte 0xE9, which is not valid UTF-8
+  const latin1 = scanFile(Buffer.from(text, "latin1"), 1 << 20);
+  assert.equal(latin1.unscanned, "not text");
+  assert.deepEqual(latin1.findings.map((f) => [f.rule, f.line]), [["github-token", 2]], "the token is still found");
+  assert.deepEqual(scanFile(Buffer.from("r\u00e9sum\u00e9 notes\n", "latin1"), 1 << 20), { findings: [], unscanned: "not text" });
+  // gzip of Latin-1 text is opened first and judged the same way
+  assert.equal(scanFile(gzipSync(Buffer.from("caf\u00e9\n", "latin1")), 1 << 20).unscanned, "not text");
+});

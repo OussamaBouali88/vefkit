@@ -1,6 +1,7 @@
 import type { ArchiveResult } from "./archive/run.js";
 import type { SecretFinding } from "./archive/secrets.js";
 import type { ScanResult } from "./commands/scan.js";
+import { portable } from "./printable.js";
 
 /**
  * Machine-readable output. With `--format json` a command prints exactly one
@@ -31,7 +32,7 @@ export interface SecretRow {
 }
 
 function rows(file: string, findings: readonly SecretFinding[]): SecretRow[] {
-  return findings.map((f) => ({ file, line: f.line, rule: f.rule, description: f.description, preview: f.preview }));
+  return findings.map((f) => ({ file: portable(file), line: f.line, rule: f.rule, description: f.description, preview: f.preview }));
 }
 
 /** The `vefkit archive --format json` document, built from the same result the text report prints. */
@@ -39,7 +40,7 @@ export function archiveReport(result: ArchiveResult, disabledRules: readonly str
   return {
     status: result.status,
     sources: result.plans.map((plan) => ({
-      from: plan.source.from,
+      from: portable(plan.source.from),
       to: plan.source.to,
       missing: plan.missing,
       added: plan.add.length,
@@ -48,9 +49,9 @@ export function archiveReport(result: ArchiveResult, disabledRules: readonly str
       unchanged: plan.unchanged,
       excluded: plan.skipped.length,
     })),
-    secrets: result.secrets.flatMap((file) => rows(file.file, file.findings).map((row) => ({ ...row, archivePath: file.rel }))),
-    allowed: result.allowed,
-    unscanned: result.unscanned.map((entry) => ({ file: entry.rel, reason: entry.reason })),
+    secrets: result.secrets.flatMap((file) => rows(file.file, file.findings).map((row) => ({ ...row, archivePath: portable(file.rel) }))),
+    allowed: result.allowed.map((file) => portable(file)),
+    unscanned: result.unscanned.map((entry) => ({ file: portable(entry.rel), reason: entry.reason })),
     disabledRules: [...disabledRules],
     commit: result.commit ?? null,
     pushed: result.pushed,
@@ -68,7 +69,7 @@ export function scanReport(
     scanned: result.scanned,
     skipped: result.skipped.length,
     secrets: result.secrets.flatMap((file) => rows(file.file, file.findings)),
-    unscanned: result.unscanned,
+    unscanned: result.unscanned.map((entry) => ({ file: portable(entry.file), reason: entry.reason })),
     notices: notices.map((notice) => `${notice.where} was not applied (${notice.reason})`),
     disabledRules: [...disabledRules],
   };

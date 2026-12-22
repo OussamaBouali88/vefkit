@@ -468,6 +468,12 @@ stored as plain text in it still blocks the run, but compressed or encoded
 content is not opened. If such a file may contain credentials, add it to
 `archive.exclude`.
 
+Text is read as UTF-8, with or without a BOM, or as UTF-16 when the file starts
+with a BOM. `\r\n`, `\n` and a lone `\r` give the same findings and line
+numbers. A file in another encoding (Latin-1, for example) is listed with the
+reason `not text`: its readable bytes are still checked, but it does not count
+as scanned. Paths in every report use `/`, on Windows too.
+
 This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
 matter, also turn on your git host's push protection
@@ -532,7 +538,8 @@ raw `.jsonl` transcripts are scanned too. Add `--as-archive` to skip them the wa
 `archive` does, for a preview of what archive would block. The summary says how
 many files were skipped and why. Symlinks are never followed. Binary files and files that
 cannot be read are counted as skipped, not as scanned; a token stored as plain
-text in a binary file is still reported. Gzip files are unpacked
+text in a binary file is still reported. A file that is not valid UTF-8 is
+counted the same way, with the reason `not text`. Gzip files are unpacked
 once and scanned like text; a gzip that is corrupt or over the size cap is not
 checked, and `scan` lists it by name under "Not checked for secrets". A run
 that did not check some file never prints "clean". The exit code is `1` when

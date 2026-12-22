@@ -255,7 +255,24 @@ export function scanFile(
     const readable = Buffer.from(content).toString("latin1").replaceAll("\0", "");
     return { findings: scanText(readable, rules, honorMarkers), unscanned: "binary" };
   }
+  // Text in another encoding (Latin-1, Windows-1252) decodes to replacement
+  // characters. Token formats are ASCII, so the findings are still right, but
+  // the file is counted as "not text" instead of passing as a clean scan.
+  if (!isUtf16(content) && !isValidUtf8(content)) {
+    return { findings: scanText(text, rules, honorMarkers), unscanned: "not text" };
+  }
   return { findings: scanText(text, rules, honorMarkers), unscanned: null };
+}
+
+const isUtf16 = (buf: Uint8Array) => (buf[0] === 0xff && buf[1] === 0xfe) || (buf[0] === 0xfe && buf[1] === 0xff);
+
+function isValidUtf8(buf: Uint8Array): boolean {
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(buf);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function scanBuffer(buf: Uint8Array): SecretFinding[] {

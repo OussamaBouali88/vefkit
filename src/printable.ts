@@ -1,3 +1,5 @@
+import path from "node:path";
+
 /**
  * Makes text from disk safe to print on one terminal line. A file name can
  * hold a line break or a terminal escape sequence; printed raw, it could forge
@@ -19,3 +21,15 @@ export function printable(text: string): string {
     return NAMED[char] ?? (code <= 0xff ? `\\x${code.toString(16).padStart(2, "0")}` : `\\u${code.toString(16).padStart(4, "0")}`);
   });
 }
+
+/**
+ * A path as vefkit prints and writes it: with "/" on every operating system,
+ * so a report, a JSON document or a baseline made on Windows matches one made
+ * on Linux. A no-op where the separator already is "/".
+ */
+export function portable(file: string, separator: string = path.sep): string {
+  return separator === "/" ? file : file.split(separator).join("/");
+}
+
+/** A path ready for one terminal line: portable, with control characters escaped. */
+export const printablePath = (file: string): string => printable(portable(file));

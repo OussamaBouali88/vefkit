@@ -151,6 +151,12 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- Portable output: every path vefkit prints or writes in a report (`--format
+  json` included) uses `/` on every operating system. A file that is not valid
+  UTF-8 and has no UTF-16 BOM (Latin-1, for example) is counted as skipped with
+  the reason `not text` in the scan summary instead of passing as scanned; a
+  token in it is still reported. `vefkit archive` lists such a file with the
+  ones archived without a full scan (#74).
 - Package metadata: expanded the npm `keywords` for discoverability (adding
   `claude-code`, `ai-agents`, `secret-scanning`, `secrets`, `session-archive`,
   `developer-tools`, `agents` and `zero-dependency`) and pointed `homepage` at

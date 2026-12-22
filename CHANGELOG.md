@@ -317,6 +317,8 @@ release notes can credit its author.
 
 ### Security
 
+- `vefkit index` and `vefkit archive --index` no longer hang on an `INDEX.md`
+  that holds a malformed entry with many encoded brackets (`%28`).
 - `vefkit scan` no longer says "clean" when it did not look inside a file: a
   file over 10 MB and a file or folder it cannot read are listed under "Not
   checked for secrets", and the JSON `status` is `unchecked`. The exit code is

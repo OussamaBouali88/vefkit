@@ -215,6 +215,15 @@ test("a binary file is skipped and not counted as scanned", async () => {
   assert.equal(single.lines[0], "✓ Secret scan: clean. 0 files scanned, 1 skipped.");
 });
 
+test("a text file with a NUL byte is still checked: its token is reported and the exit code is 1", async () => {
+  const dir = fixture();
+  writeFileSync(path.join(dir, "notes", "nul.md"), Buffer.concat([Buffer.from([0]), Buffer.from(`key ${FAKE_TOKEN}\n`)]));
+  const { code, lines } = await run(dir);
+  assert.equal(code, 1);
+  assert.match(lines.join("\n"), /nul\.md\n\s+line 1: GitHub token \[github-token\]/);
+  assert.ok(!lines.join("\n").includes(FAKE_TOKEN));
+});
+
 test("a file or folder that cannot be read is reported as skipped, and the scan goes on", { skip: noChmod }, async () => {
   const dir = fixture();
   const lockedFile = path.join(dir, "notes", "locked.md");

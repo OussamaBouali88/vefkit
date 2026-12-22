@@ -156,6 +156,8 @@ test("vefkit-allow-next-line works with CRLF line endings", () => {
   );
 });
 
+const scan2 = (buf: Buffer) => scanFile(buf, 1 << 20).findings[0]?.line;
+
 test("binary files are skipped", () => {
   const buf = Buffer.concat([Buffer.from([0x89, 0x50, 0x00, 0x01]), Buffer.from(samples["github-token"]!)]);
   assert.ok(isBinary(buf));
@@ -211,4 +213,22 @@ test("scanFile reads gzip, reports binary and oversized gzip as unscanned", () =
   assert.equal(scanFile(gzipSync(Buffer.alloc(10000, "a")), 1000).unscanned?.startsWith("gzip file"), true);
   assert.equal(scanFile(Buffer.from([0x1f, 0x8b, 0x08, 0, 0, 0]), 1 << 20).unscanned?.startsWith("gzip file"), true);
   assert.deepEqual(scanFile(Buffer.from([0x89, 0x50, 0x00, 0x01]), 1 << 20), { findings: [], unscanned: "binary" });
+});
+
+test("a NUL byte or UTF-16 without a BOM does not hide a token from scanFile", () => {
+  const token = samples["github-token"]!;
+  const cases: Buffer[] = [
+    Buffer.concat([Buffer.from([0]), Buffer.from(`note\nkey ${token}\n`)]),
+    Buffer.from(`note\nkey ${token}\n`, "utf16le"),
+    Buffer.from(`note\nkey ${token}\n`, "utf16le").swap16(),
+    Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0xff, 0xfe, 0x0a]), Buffer.from(`\n${token}\n`), Buffer.from([0, 0xff])]),
+  ];
+  for (const [i, buf] of cases.entries()) {
+    const scan = scanFile(buf, 1 << 20);
+    assert.equal(scan.unscanned, "binary", String(i));
+    assert.deepEqual(scan.findings.map((f) => f.rule), ["github-token"], String(i));
+    assert.ok(!JSON.stringify(scan).includes(token));
+  }
+  assert.equal(scan2(cases[0]!), 2);
+  assert.deepEqual(scanFile(Buffer.alloc(4096, 0), 1 << 20), { findings: [], unscanned: "binary" });
 });

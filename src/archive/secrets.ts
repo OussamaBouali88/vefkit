@@ -220,7 +220,13 @@ export function scanFile(buf: Uint8Array, maxBytes: number): FileScan {
     }
   }
   const text = decodeText(content);
-  if (text === null) return { findings: [], unscanned: "binary" };
+  // One NUL byte must not switch the scan off. Token formats are ASCII, so
+  // read the bytes as Latin-1 and drop the NULs, which also turns UTF-16
+  // text without a BOM back into readable lines. The file still counts as
+  // not fully scanned.
+  if (text === null) {
+    return { findings: scanText(Buffer.from(content).toString("latin1").replaceAll("\0", "")), unscanned: "binary" };
+  }
   return { findings: scanText(text), unscanned: null };
 }
 

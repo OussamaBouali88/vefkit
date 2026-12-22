@@ -423,8 +423,10 @@ output is capped at `archive.maxFileSize` (10 MB by default), which is also the
 limit against gzip bombs. Only one level is unpacked: a gzip inside a gzip is
 treated as a binary file. A gzip file that is corrupt or larger than the cap,
 and any binary file, is still archived, but the run lists it as archived without
-a secret scan. Binary files are not searched for secrets; if one may contain
-credentials, add it to `archive.exclude`.
+a secret scan. In a binary file only the readable bytes are checked: a token
+stored as plain text in it still blocks the run, but compressed or encoded
+content is not opened. If such a file may contain credentials, add it to
+`archive.exclude`.
 
 This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
@@ -454,7 +456,8 @@ Nothing is written. Folders are walked with the noise excludes (`.git/`,
 raw `.jsonl` transcripts are scanned too. Add `--as-archive` to skip them the way
 `archive` does, for a preview of what archive would block. The summary says how
 many files were skipped and why. Symlinks are never followed. Binary files and files that
-cannot be read are counted as skipped, not as scanned. Gzip files are unpacked
+cannot be read are counted as skipped, not as scanned; a token stored as plain
+text in a binary file is still reported. Gzip files are unpacked
 once and scanned like text; a gzip that is corrupt or over the size cap is not
 checked, and `scan` lists it by name under "Not checked for secrets". A run
 that did not check some file never prints "clean". The exit code is `1` when

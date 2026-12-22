@@ -154,6 +154,8 @@ export function scanPaths(
     }
     // the same check `vefkit archive` runs: gzip is unpacked in memory first
     const found = scanBytes(buf, MAX_FILE_SIZE);
+    // a binary-looking file is not counted as scanned, but a token found in it is still reported
+    if (found.unscanned !== null && found.findings.length) result.secrets.push({ file: display(abs), findings: found.findings });
     if (found.unscanned !== null) {
       result.skipped.push({ rel: display(abs), reason: found.unscanned });
       if (found.unscanned !== "binary") result.unscanned.push({ file: display(abs), reason: found.unscanned });

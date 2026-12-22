@@ -114,6 +114,11 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Security
 
+- A file that looks binary is no longer exempt from the secret rules. One NUL
+  byte, or UTF-16 text without a BOM, used to make `vefkit scan` report the
+  file as clean and let `vefkit archive` commit it with only a notice. The
+  readable bytes are now checked, a token in them blocks the run, and the file
+  is still listed as not fully scanned.
 - Symlinks are never followed, on either side. Source-side symlinks stay skipped
   and are now counted on the plan line beside excluded files. Before any copy or
   mirror deletion, vefkit `lstat`s every existing path component below the

@@ -342,6 +342,14 @@ test("binary files are archived with a notice that they were not scanned; text-o
   assert.ok(!lines.some((l) => l.includes("archived without a secret scan")));
 });
 
+test("a NUL byte in a note does not switch the scan off: the token still blocks the run", () => {
+  write(path.join(notes, "export.md"), Buffer.concat([Buffer.from([0]), Buffer.from(`key ${FAKE_TOKEN}\n`)]));
+  const result = runArchive(config, {}, log);
+  assert.equal(result.status, "blocked");
+  assert.deepEqual(result.secrets.map((s) => s.rel), ["notes/export.md"]);
+  assert.ok(!existsSync(path.join(repo, "notes/export.md")));
+});
+
 test("a secret that reached a target folder by hand is caught and unstaged", () => {
   runArchive(config, {}, log);
   // same size and content in source, so the plan sees nothing; only git does

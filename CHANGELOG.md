@@ -8,6 +8,12 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit lint` rules for `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md`:
+  `memory/broken-reference` (an `@path` import or relative link to a missing
+  file), `memory/too-long` (over `maxLines`, default 400), `memory/no-secrets`,
+  `memory/duplicate-heading` and `memory/dead-command` (an npm script the
+  nearest `package.json` lacks). Findings carry a 1-based line and column, and
+  each rule can be switched off under `lint.rules` (#13).
 - `vefkit archive --format json` and `vefkit scan --format json` print exactly
   one JSON document on stdout and no progress lines, for scripts and CI.
   Previews stay redacted, errors stay text on stderr, exit codes are unchanged,

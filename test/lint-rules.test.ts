@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { parseLintConfig } from "../src/config.js";
+import { discover } from "../src/lint/discover.js";
+import { runRules, type LintEnvironment } from "../src/lint/engine.js";
+import { codeSpans, headings, markdownLines, relativeLinks, withoutCodeSpans } from "../src/lint/markdown.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
+
+/**
+ * Every rule `<group>/<name>` has a folder test/fixtures/lint/<group>/<name>/
+ * with a `pass` project (no finding), a `fail` project, and `expected.json`:
+ * the file, line and column of each finding in `fail`.
+ */
+const FIXTURES = path.join(process.cwd(), "test", "fixtures", "lint");
+// assembled at runtime so no token-shaped string sits in the repository
+const FAKE_TOKEN = "ghp" + "_" + "aB3dE6gH9".repeat(4);
+/** Programs the fixtures treat as installed: PATH points at an injected folder. */
+export const FIXTURE_ENV: LintEnvironment = {};
+
+/** Copies a fixture project to a temp folder and fills in the placeholders. */
+function materialize(dir: string): string {
+  const out = mkdtempSync(path.join(tmpdir(), "vefkit-lint-fixture-"));
+  cpSync(dir, out, { recursive: true });
+  const fill = (folder: string) => {
+    for (const name of readdirSync(folder)) {
+      const file = path.join(folder, name);
+      if (statSync(file).isDirectory()) fill(file);
+      else {
+        const text = readFileSync(file, "utf8");
+        if (text.includes("{{FAKE_GITHUB_TOKEN}}")) writeFileSync(file, text.replaceAll("{{FAKE_GITHUB_TOKEN}}", FAKE_TOKEN));
+      }
+    }
+  };
+  fill(out);
+  return out;
+}
+
+function findingsFor(ruleId: string, project: string) {
+  const rule = LINT_RULES.find((r) => r.id === ruleId)!;
+  const dir = materialize(project);
+  const found = discover(["."], dir);
+  return runRules(found.files, { rules: {} }, [rule], FIXTURE_ENV).map((f) => {
+    assert.ok(!f.message.includes(FAKE_TOKEN), `${ruleId} printed the secret value`);
+    return { file: f.file, line: f.line, column: f.column };
+  });
+}
+
+const fixtureRules = readdirSync(FIXTURES).flatMap((group) =>
+  readdirSync(path.join(FIXTURES, group)).map((name) => `${group}/${name}`),
+);
+
+for (const id of fixtureRules) {
+  test(`${id}: silent on its passing fixture, reports its failing fixture`, () => {
+    assert.ok(LINT_RULES.some((rule) => rule.id === id), `fixture folder ${id} has no rule`);
+    const dir = path.join(FIXTURES, id);
+    assert.deepEqual(findingsFor(id, path.join(dir, "pass")), []);
+    const expected = JSON.parse(readFileSync(path.join(dir, "expected.json"), "utf8")) as unknown[];
+    assert.ok(expected.length > 0);
+    assert.deepEqual(findingsFor(id, path.join(dir, "fail")), expected);
+  });
+}
+
+test("every grouped rule has a fixture folder, is in the README table and can be switched off", () => {
+  const readme = readFileSync("README.md", "utf8");
+  for (const rule of LINT_RULES) {
+    assert.ok(readme.includes(`| \`${rule.id}\` | ${rule.severity} |`), `README table lacks ${rule.id} with its default severity`);
+    if (rule.id.includes("/")) assert.ok(fixtureRules.includes(rule.id), `${rule.id} has no fixture`);
+    assert.equal(parseLintConfig({ rules: { [rule.id]: "off" } }).rules[rule.id]!.severity, "off");
+  }
+});
+
+test("memory/too-long takes maxLines from the config", () => {
+  const dir = materialize(path.join(FIXTURES, "memory", "too-long", "pass"));
+  const files = discover(["."], dir).files;
+  const config = parseLintConfig({ rules: { "memory/too-long": ["error", { maxLines: 10 }] } });
+  const findings = runRules(files, config);
+  assert.deepEqual(findings.map((f) => [f.rule, f.severity, f.line]), [["memory/too-long", "error", 11]]);
+  assert.match(findings[0]!.message, /^400 lines, over the limit of 10/);
+});
+
+test("memory/dead-command stays silent without a package.json or with one it cannot parse", () => {
+  const rule = LINT_RULES.find((r) => r.id === "memory/dead-command")!;
+  const text = "Run `npm run nope`.\n";
+  const file = { abs: "/p/CLAUDE.md", rel: "CLAUDE.md", kind: "memory" as const, text, lines: text.split("\n") };
+  const run = (read: (abs: string) => string | null) => runRules([file], { rules: {} }, [rule], { read });
+  assert.deepEqual(run(() => null), []);
+  assert.deepEqual(run(() => "{ broken"), []);
+  assert.equal(run((abs) => (abs === path.resolve("/p/package.json") ? "{}" : null)).length, 1);
+  // the nearest package.json wins, also when it is above the file
+  const nested = { ...file, abs: "/p/docs/deep/CLAUDE.md" };
+  const found = runRules([nested], { rules: {} }, [rule], {
+    read: (abs) => (abs === path.resolve("/p/package.json") ? `{"scripts":{"nope":"x"}}` : null),
+  });
+  assert.deepEqual(found, []);
+});
+
+test("markdown helpers: fences, code spans, headings and links", () => {
+  const lines = markdownLines(["# A", "```bash", "# not a heading", "```", "~~~", "```", "~~~", "## B ##", "    # indented"]);
+  assert.deepEqual(lines.map((l) => l.fenced), [false, true, true, true, true, true, true, false, false]);
+  assert.equal(lines[2]!.language, "bash");
+  assert.deepEqual(headings(lines).map((h) => [h.line, h.level, h.text]), [[1, 1, "A"], [8, 2, "B"]]);
+  assert.equal(withoutCodeSpans("a `b` c ``d ` e`` f `g"), "a     c           f `g");
+  assert.deepEqual(codeSpans("run `npm test` or ``a ` b``"), [
+    { text: "npm test", column: 6 },
+    { text: "a ` b", column: 21 },
+  ]);
+  const links = relativeLinks(markdownLines(["[a](x.md) ![b](<y z.png> 't') [c](https://e.com) [d](#top) [e](p%20q.md#frag) `[f](no.md)`"]));
+  assert.deepEqual(links.map((l) => [l.path, l.column]), [["x.md", 5], ["y z.png", 16], ["p q.md", 64]]);
+});

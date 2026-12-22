@@ -12,7 +12,9 @@
     "archive": {
       "description": "Settings for \"vefkit archive\".",
       "type": "object",
-      "required": ["sources"],
+      "required": [
+        "sources"
+      ],
       "additionalProperties": false,
       "properties": {
         "repo": {
@@ -26,10 +28,32 @@
           "minItems": 1,
           "items": {
             "type": "object",
-            "required": ["from", "to"],
-            "dependencies": { "toolResultLines": ["sessions"], "sessionFormat": ["sessions"] },
-            "if": { "required": ["toolResultLines"] },
-            "then": { "properties": { "sessionFormat": { "enum": ["claude-code"] } } },
+            "required": [
+              "from",
+              "to"
+            ],
+            "dependencies": {
+              "toolResultLines": [
+                "sessions"
+              ],
+              "sessionFormat": [
+                "sessions"
+              ]
+            },
+            "if": {
+              "required": [
+                "toolResultLines"
+              ]
+            },
+            "then": {
+              "properties": {
+                "sessionFormat": {
+                  "enum": [
+                    "claude-code"
+                  ]
+                }
+              }
+            },
             "additionalProperties": false,
             "properties": {
               "from": {
@@ -45,12 +69,19 @@
               "sessions": {
                 "description": "Convert sessions to Markdown and a folder index instead of copying this folder.",
                 "type": "string",
-                "enum": ["markdown"]
+                "enum": [
+                  "markdown"
+                ]
               },
               "sessionFormat": {
                 "description": "Input for Markdown conversion. Use an Antigravity brain folder or a folder of OpenCode or Muse Code JSON exports.",
                 "type": "string",
-                "enum": ["claude-code", "antigravity", "opencode", "muse"],
+                "enum": [
+                  "claude-code",
+                  "antigravity",
+                  "opencode",
+                  "muse"
+                ],
                 "default": "claude-code"
               },
               "toolResultLines": {
@@ -70,18 +101,25 @@
         "exclude": {
           "description": "Extra exclude patterns (gitignore-like), added to the built-in list. A \"!\" pattern re-includes a file, except protected files such as .env and key files.",
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": []
         },
         "allowSecrets": {
           "description": "Patterns, relative to a source root, for files that are archived without a secret scan.",
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": []
         },
         "maxFileSize": {
           "description": "Files larger than this are skipped. A size such as \"10MB\" or \"500KB\", or a number of bytes.",
-          "type": ["string", "number"],
+          "type": [
+            "string",
+            "number"
+          ],
           "default": "10MB"
         },
         "mirror": {
@@ -102,8 +140,46 @@
           "additionalProperties": false,
           "properties": {
             "no-secrets": {
-              "description": "A credential is written in an agent file. Default: error.",
-              "type": ["string", "array"]
+              "description": "A credential is written in a skill, .mcp.json, settings or .claude Markdown file. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "memory/broken-reference": {
+              "description": "An @import or a relative link points to a file that does not exist. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "memory/too-long": {
+              "description": "The file is longer than maxLines (default 400): long memory files are followed less reliably. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "memory/no-secrets": {
+              "description": "A credential is written in a memory file, which every session loads. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "memory/duplicate-heading": {
+              "description": "The same heading appears twice at one level of the same section. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "memory/dead-command": {
+              "description": "A command names an npm script that the nearest package.json does not have. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
             }
           }
         }

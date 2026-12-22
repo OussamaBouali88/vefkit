@@ -517,13 +517,35 @@ prints `Nothing to lint` and exits `0`.
 
 ```text
 CLAUDE.md
-  12:1  error    GitHub token [github-token] ghp_******** (40 chars); remove it from the file and rotate it  no-secrets
+  12:1  error    GitHub token [github-token] ghp_******** (40 chars); remove it from the file and rotate it  memory/no-secrets
 ✗ Lint: 1 error, 0 warnings in 1 of 4 files.
 ```
 
 | Rule | Default | Checks |
 | --- | --- | --- |
-| `no-secrets` | error | A credential in an agent file, found with the same rules as `vefkit archive`. The value is never printed. |
+| `no-secrets` | error | A credential in a skill, `.mcp.json`, settings or `.claude` Markdown file, found with the same rules as `vefkit archive`. The value is never printed. |
+| `memory/broken-reference` | error | An `@path` import or a relative Markdown link in `CLAUDE.md`, `CLAUDE.local.md` or `AGENTS.md` points to a file that does not exist. |
+| `memory/too-long` | warning | The file has more lines than `maxLines` (default 400). |
+| `memory/no-secrets` | error | A credential in a memory file, which every session loads. |
+| `memory/duplicate-heading` | warning | The same heading appears twice at one level of the same section. |
+| `memory/dead-command` | warning | A command such as `npm run build` names a script that the nearest `package.json` does not have. |
+
+Notes on the memory rules:
+
+- Imports follow the [Claude Code memory docs](https://code.claude.com/docs/en/memory):
+  a relative `@path` resolves from the folder of the file that holds it, and
+  text in code spans and fenced code blocks is not an import. Only text that
+  reads as a file path is checked (it starts with `./` or `../`, or ends in a
+  file extension), so `@someone` and `@scope/package` are left alone. Home
+  (`@~/…`) and absolute paths are not checked: they differ per machine.
+- `memory/too-long` counts lines. The same docs suggest staying under 200
+  lines per file; set a stricter limit with
+  `"memory/too-long": ["warning", { "maxLines": 200 }]`.
+- `memory/dead-command` reads fenced shell blocks and inline code, and knows
+  `npm`, `pnpm`, `yarn` and `bun` with `run <script>`, plus `npm test`. A line
+  that changes folder or names a workspace (`cd`, `--workspace`, `--filter`,
+  `--prefix`) is skipped. Without a readable `package.json` at or above the
+  file the rule reports nothing.
 
 Exit codes: `0` no error finding, `1` an error finding, or more warnings than
 `--max-warnings <n>` allows, `2` usage or config error.
@@ -537,7 +559,9 @@ a rule off or changes its severity:
 {
   "lint": {
     "rules": {
-      "no-secrets": "warning"
+      "no-secrets": "warning",
+      "memory/duplicate-heading": "off",
+      "memory/too-long": ["warning", { "maxLines": 200 }]
     }
   }
 }
@@ -561,7 +585,7 @@ with a `did you mean` hint.
       "line": 12,
       "column": 1,
       "severity": "error",
-      "rule": "no-secrets",
+      "rule": "memory/no-secrets",
       "message": "GitHub token [github-token] ghp_******** (40 chars); remove it from the file and rotate it",
       "fixable": false
     }

@@ -22,6 +22,7 @@ Options:
       --index            include a browsable INDEX.md in the same commit
       --push             run "git push" after the commit
       --pull             run "git pull --rebase" before planning (dry run only says so)
+      --only <name>      run only the source with this "area" or "to"; repeatable
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
   -q, --quiet            print only the commit and push lines, and the secret
@@ -47,6 +48,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
         config: { type: "string", short: "c" },
         verbose: { type: "boolean", short: "v" },
         quiet: { type: "boolean", short: "q" },
+        only: { type: "string", multiple: true },
         format: { type: "string" },
         help: { type: "boolean", short: "h" },
       },
@@ -72,6 +74,7 @@ Exit codes: 0 ok, 1 secret scan blocked the commit, 2 usage or config error,
         message: values.message,
         verbose: values.verbose,
         quiet: values.quiet,
+        ...(values.only ? { only: values.only } : {}),
         configFile: config.file,
         starterConfig: isStarterSources(config.archive.sources),
         ...(config.secrets ? { secrets: config.secrets } : {}),

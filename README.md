@@ -917,6 +917,7 @@ vefkit archive [options]
       --index            include a browsable INDEX.md in the same commit
       --push             run "git push" after the commit
       --pull             run "git pull --rebase" before planning (dry run only says so)
+      --only <name>      run only the source with this "area" or "to"; repeatable
   -c, --config <path>    config file (default: ./vefkit.config.json)
   -v, --verbose          list every file, including excluded ones
   -q, --quiet            print only the commit and push lines, and the secret

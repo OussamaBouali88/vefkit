@@ -8,6 +8,11 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit archive --only <name>` runs only the sources whose `area` or `to` is
+  that name; the flag is repeatable. The other sources are not planned,
+  scanned, copied, staged or pruned by mirror mode, and the default commit
+  message names only the selected areas. A name that matches nothing exits 2
+  and lists the valid names (#121).
 - `vefkit archive --quiet` (`-q`) for cron and launchd: prints only the `✓
   commit` and `✓ pushed` lines, nothing at all when there are no changes, and
   the full secret report when a run is blocked. `--quiet` with `--verbose` is a

@@ -27,6 +27,8 @@ export interface ArchiveOptions {
   verbose?: boolean;
   /** print only the commit line, the pushed line and a blocked run's secret report (for cron and launchd) */
   quiet?: boolean;
+  /** run only the sources whose `area` or `to` is one of these names */
+  only?: readonly string[];
   /** path of the config file, named in messages that tell the user what to edit */
   configFile?: string;
   /** true when the sources are still the ones `vefkit init` wrote */
@@ -191,6 +193,22 @@ function noSourcesMessage(config: ArchiveConfig, options: ArchiveOptions): strin
   return lines.join("\n");
 }
 
+/**
+ * The sources that `--only` names. A name matches a source's `area` or its
+ * `to`. Everything after this sees only those sources, so the others are not
+ * planned, scanned, copied, staged or pruned by mirror mode.
+ */
+export function selectSources(sources: readonly ArchiveSource[], only: readonly string[]): ArchiveSource[] {
+  const unknown = only.filter((name) => !sources.some((s) => s.area === name || s.to === name));
+  if (unknown.length) {
+    const names = [...new Set(sources.flatMap((s) => [s.area, s.to]))];
+    throw new ConfigError(
+      `--only ${unknown.map((name) => `"${name}"`).join(", ")} matches no source\n  valid names: ${names.join(", ")}`,
+    );
+  }
+  return sources.filter((s) => only.includes(s.area) || only.includes(s.to));
+}
+
 export function runArchive(
   config: ArchiveConfig,
   options: ArchiveOptions = {},
@@ -198,6 +216,7 @@ export function runArchive(
   report: Logger = console.log,
 ): ArchiveResult {
   const log: Logger = options.quiet ? () => {} : report;
+  if (options.only?.length) config = { ...config, sources: selectSources(config.sources, options.only) };
   // Nothing to archive is a configuration problem: say what to edit, before any git command runs.
   if (config.sources.every(missingSource)) throw new ConfigError(noSourcesMessage(config, options));
 

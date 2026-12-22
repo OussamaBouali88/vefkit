@@ -431,6 +431,53 @@ test("only the configured targets are committed", () => {
   assert.equal(git("status", "--porcelain"), "?? unrelated.txt");
 });
 
+test("--only runs the named sources and leaves the others untouched", async () => {
+  runArchive(config, {}, log);
+  // pending work in both sources: one new file each, and one deletion that mirror mode would apply
+  write(path.join(sessions, "new-session.md"), "new\n");
+  write(path.join(notes, "new-note.md"), "new\n");
+  rmSync(path.join(notes, "ideas.md"));
+
+  const first = config.sources[0]!;
+  lines = [];
+  const dry = runArchive(config, { only: [first.area], dryRun: true }, log);
+  assert.deepEqual(dry.plans.map((p) => p.source.to), [first.to]);
+  assert.ok(!lines.some((line) => line.includes("notes/")), "the other source is not planned");
+
+  const result = runArchive(config, { only: [first.area] }, log);
+  assert.equal(result.status, "committed");
+  assert.equal(result.commit!.message, `${first.area}: sync 1 file (+1 ~0 -0)`);
+  assert.deepEqual(git("show", "--name-only", "--format=", "HEAD").split("\n"), [`${first.to}/new-session.md`]);
+  // the second source's changes are neither copied, staged nor pruned
+  assert.equal(git("status", "--porcelain"), "");
+  assert.ok(existsSync(path.join(repo, "notes/ideas.md")));
+  assert.ok(!existsSync(path.join(repo, "notes/new-note.md")));
+
+  // a name can also be a "to", several names add up, and --message still wins
+  const both = runArchive(config, { only: ["notes", first.to], message: "notes: tidy" }, log);
+  assert.equal(both.commit!.message, "notes: tidy");
+  assert.ok(!existsSync(path.join(repo, "notes/ideas.md")));
+  assert.ok(existsSync(path.join(repo, "notes/new-note.md")));
+
+  assert.throws(
+    () => runArchive(config, { only: ["nope", first.area] }, log),
+    (err: Error) => err instanceof ConfigError && err.message === `--only "nope" matches no source\n  valid names: ${[...new Set(config.sources.flatMap((s) => [s.area, s.to]))].join(", ")}`,
+  );
+
+  // the flag is repeatable on the command line and listed in the help and the README
+  const file = path.join(repo, "vefkit.config.json");
+  write(file, JSON.stringify({ archive: { sources: config.sources.map((s) => ({ from: s.from, to: s.to, area: s.area })) } }));
+  write(path.join(notes, "third.md"), "x\n");
+  const out: string[] = [];
+  const run = (argv: string[]) => archiveCommand.run({ argv, cwd: repo, log: (line) => out.push(line) });
+  assert.equal(await run(["--only", first.area, "--only", "notes", "--dry-run"]), 0);
+  assert.ok(out.some((line) => line.includes("→ notes/")) && out.some((line) => line.includes(`→ ${first.to}/`)));
+  await assert.rejects(run(["--only", "nope"]), ConfigError);
+  await run(["--help"]);
+  assert.match(out.join("\n"), /--only <name>\s+run only the source with this "area" or "to"; repeatable/);
+  assert.match(readFileSync("README.md", "utf8"), /--only <name>\s+run only the source/);
+});
+
 test(
   "a target name with pathspec characters is a plain folder name: nothing outside it is staged",
   { skip: process.platform === "win32" ? "these names are not valid on Windows" : false },

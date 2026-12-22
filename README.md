@@ -134,7 +134,8 @@ indexes. A hand-written root `INDEX.md` must be moved before the first run.
 ## Configuration
 
 `vefkit.config.json` lives in the folder you run `vefkit` from (usually the
-archive repo itself). Use `--config <path>` to point elsewhere.
+archive repo itself). Use `--config <path>` to point elsewhere. Small configs
+to copy, each checked by a test, are in [`examples/`](examples/).
 
 ```json
 {

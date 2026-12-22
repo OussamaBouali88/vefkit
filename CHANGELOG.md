@@ -11,6 +11,9 @@ release notes can credit its author.
 
 ### Added
 
+- Four small example configs in `examples/` (one export folder, several
+  projects, raw transcripts, vendor docs with `allowSecrets`), each loaded by a
+  test so they cannot go stale (#122).
 - Secret rule `sendgrid-key`: `SG.`, 22 characters, a dot and 43 characters (69
   in all, the length SendGrid states for every API key) (#49).
 - Secret rule `replicate-token`: 40 characters that start with `r8_`, as the

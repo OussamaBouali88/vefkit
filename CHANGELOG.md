@@ -201,9 +201,11 @@ release notes can credit its author.
 - A dev container (`.devcontainer/devcontainer.json`, official Node 22 image,
   `npm ci` on create) and a "Develop in a Codespace" note in CONTRIBUTING.md
   (#60).
-- A first issue and a first pull request each get one short welcome comment
+- A first issue gets one short welcome comment
   (`.github/workflows/welcome.yml`, `actions/first-interaction` pinned to a
-  commit) (#59).
+  commit). First pull requests are not greeted: that needs
+  `pull_request_target`, which the Actions policy of the repository refuses
+  (#59).
 - A new workflow installs the packed tarball into an empty folder on Debian 12,
   Ubuntu 22.04, Alpine, macOS and Windows (Node 20 to 24) and through `npx`,
   runs `vefkit --version` and a dry run, and fails if the install pulls in any

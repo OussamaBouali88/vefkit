@@ -254,7 +254,7 @@ release notes can credit its author.
   the reason `not text` in the scan summary instead of passing as scanned; a
   token in it is still reported. `vefkit archive` lists such a file with the
   ones archived without a full scan (#74).
-- Package metadata: expanded the npm `keywords` for discoverability (adding
+- Package metadata: expanded the npm `keywords` (adding
   `claude-code`, `ai-agents`, `secret-scanning`, `secrets`, `session-archive`,
   `developer-tools`, `agents` and `zero-dependency`) and pointed `homepage` at
   the repository instead of the README anchor. By @OussamaBouali88 in #151.

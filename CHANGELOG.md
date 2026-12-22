@@ -167,6 +167,10 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Changed
 
+- CI runs the README quickstart end to end against the packed tarball
+  (`scripts/quickstart-smoke.sh`): install, `vefkit init`, a dry run, a commit,
+  and a run blocked by a fake token. The script also fails when the install
+  line in the README does not name the package in `package.json` (#118).
 - CI fails a pull request that changes a file under `src/` without a line in
   `CHANGELOG.md`, and says what to add. `changelog: none` on a line of its own
   in the pull request description skips the check (#144).

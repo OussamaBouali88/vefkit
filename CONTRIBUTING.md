@@ -21,6 +21,10 @@ npm run build     # emits dist/
 node dist/cli.js --help
 ```
 
+After a build, `sh scripts/quickstart-smoke.sh` packs the package, installs the
+tarball into a temporary folder and follows the README quickstart with it. CI
+runs the same script; it does not touch your home directory or git config.
+
 The repo ships an `.editorconfig`, and line endings are LF on every platform,
 so please don't let git convert them to CRLF.
 

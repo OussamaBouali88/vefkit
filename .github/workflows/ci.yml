@@ -33,6 +33,9 @@ jobs:
         run: node dist/cli.js --version && node dist/cli.js archive --help
       - name: Check what the npm package would contain
         run: node scripts/check-pack.mjs
+      - name: Run the README quickstart against the packed tarball
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: sh scripts/quickstart-smoke.sh
 
   changelog:
     name: CHANGELOG line

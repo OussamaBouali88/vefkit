@@ -180,6 +180,41 @@
                 "string",
                 "array"
               ]
+            },
+            "skill/frontmatter": {
+              "description": "SKILL.md needs frontmatter that can be read, with a name and a description. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "skill/name-mismatch": {
+              "description": "The skill name must be kebab-case and equal to its folder name. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "skill/vague-description": {
+              "description": "The description is short or never says when to use the skill, so the model cannot pick it. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "skill/broken-link": {
+              "description": "A relative link or a bundled file named in the skill does not exist. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "skill/too-long": {
+              "description": "The SKILL.md body is longer than maxLines (default 500): move detail into bundled files. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
             }
           }
         }

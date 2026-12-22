@@ -529,6 +529,11 @@ CLAUDE.md
 | `memory/no-secrets` | error | A credential in a memory file, which every session loads. |
 | `memory/duplicate-heading` | warning | The same heading appears twice at one level of the same section. |
 | `memory/dead-command` | warning | A command such as `npm run build` names a script that the nearest `package.json` does not have. |
+| `skill/frontmatter` | error | `SKILL.md` has no frontmatter, the frontmatter cannot be read, `name` or `description` is missing or empty, or the description is over 1,024 characters. |
+| `skill/name-mismatch` | error | The skill `name` is not kebab-case (lowercase letters, digits, single hyphens, at most 64 characters) or differs from its folder name. |
+| `skill/vague-description` | warning | The description is under 40 characters (`minLength`) or never says when to use the skill. |
+| `skill/broken-link` | error | A relative link, or a bundled file named in inline code (`scripts/…`, `references/…`, `assets/…`), does not exist. |
+| `skill/too-long` | warning | The body after the frontmatter has more lines than `maxLines` (default 500). |
 
 Notes on the memory rules:
 
@@ -549,6 +554,21 @@ Notes on the memory rules:
 
 Exit codes: `0` no error finding, `1` an error finding, or more warnings than
 `--max-warnings <n>` allows, `2` usage or config error.
+
+Notes on the skill rules:
+
+- The limits are those of the [Agent Skills specification](https://agentskills.io/specification)
+  and the [skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices),
+  checked on 2026-12-22. Claude Code alone treats `name` and `description` as
+  optional; a skill that leaves them out cannot be uploaded elsewhere. Switch
+  `skill/frontmatter` off if your skills only ever run in Claude Code.
+- Frontmatter is read by a small built-in reader, not a YAML library: plain
+  and quoted `key: value` lines and block scalars (`|`, `>`) are read, nested
+  lists and maps are accepted but not looked into. A line it cannot read is
+  reported by `skill/frontmatter` with its line number.
+- `skill/vague-description` looks for trigger wording such as "Use when",
+  "before", "after" or "asks", or a `when_to_use` field. It is a hint, not a
+  judgement of the text.
 
 ### Lint configuration
 

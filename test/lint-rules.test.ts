@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { parseLintConfig } from "../src/config.js";
 import { discover } from "../src/lint/discover.js";
 import { runRules, type LintEnvironment } from "../src/lint/engine.js";
+import { parseFrontmatter } from "../src/lint/frontmatter.js";
 import { codeSpans, headings, markdownLines, relativeLinks, withoutCodeSpans } from "../src/lint/markdown.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 
@@ -95,6 +96,49 @@ test("memory/dead-command stays silent without a package.json or with one it can
     read: (abs) => (abs === path.resolve("/p/package.json") ? `{"scripts":{"nope":"x"}}` : null),
   });
   assert.deepEqual(found, []);
+});
+
+test("frontmatter reader: values, block scalars, nested keys and problems", () => {
+  const text = [
+    "---",
+    "name: demo   # a comment",
+    'title: "Quoted: value"',
+    "description: >-",
+    "  First line",
+    "  second line.",
+    "notes: |",
+    "  one",
+    "  two",
+    "allowed-tools:",
+    "  - Read",
+    "inline: [a, b]",
+    "plain: spans",
+    "  two lines",
+    "---",
+    "body",
+  ].join("\n");
+  const fm = parseFrontmatter(text)!;
+  assert.deepEqual(fm.problems, []);
+  assert.deepEqual(fm.entries.map((e) => [e.key, e.value, e.line]), [
+    ["name", "demo", 2],
+    ["title", "Quoted: value", 3],
+    ["description", "First line second line.", 4],
+    ["notes", "one\ntwo", 7],
+    ["allowed-tools", null, 10],
+    ["inline", null, 12],
+    ["plain", "spans two lines", 13],
+  ]);
+  const name = fm.entries[0]!.range!;
+  assert.equal(text.slice(name.start, name.end), "demo");
+  const title = fm.entries[1]!.range!;
+  assert.equal(text.slice(title.start, title.end), "Quoted: value");
+  assert.deepEqual([fm.endLine, fm.bodyLine, text.slice(fm.bodyStart)], [15, 16, "body"]);
+
+  assert.equal(parseFrontmatter("# no frontmatter\n"), null);
+  assert.equal(parseFrontmatter("---\r\nname: crlf\r\n---\r\n")!.entries[0]!.value, "crlf");
+  const bad = parseFrontmatter(['---', 'name: "open', "\tkey: tab", "a: b: c", "name: twice", "- item", "---"].join("\n"))!;
+  assert.deepEqual(bad.problems.map((p) => p.line), [2, 3, 4, 5, 6]);
+  assert.deepEqual(parseFrontmatter("---\nname: x\n")!.problems.map((p) => p.line), [1]);
 });
 
 test("markdown helpers: fences, code spans, headings and links", () => {

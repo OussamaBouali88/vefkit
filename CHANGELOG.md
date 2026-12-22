@@ -8,6 +8,13 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit lint` rules for skills: `skill/frontmatter` (missing or unreadable
+  frontmatter, no `name` or `description`, description over 1,024 characters),
+  `skill/name-mismatch` (not kebab-case, over 64 characters, or different from
+  the folder name), `skill/vague-description`, `skill/broken-link` and
+  `skill/too-long` (body over 500 lines). The limits follow the Agent Skills
+  specification; frontmatter is read by a small built-in reader, with no YAML
+  dependency (#14).
 - `vefkit lint` rules for `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md`:
   `memory/broken-reference` (an `@path` import or relative link to a missing
   file), `memory/too-long` (over `maxLines`, default 400), `memory/no-secrets`,

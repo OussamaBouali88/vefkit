@@ -95,27 +95,27 @@ test("files over 1 MB and binary files are listed as not checked", async () => {
 });
 
 test("no-secrets works end to end in the text reporter, without printing the value", async () => {
-  const dir = project({ "SKILL.md": `# Rules\n\nuse ${FAKE_TOKEN} for the API\n`, ".mcp.json": "{}" });
+  const dir = project({ ".claude/commands/deploy.md": `# Rules\n\nuse ${FAKE_TOKEN} for the API\n`, ".mcp.json": "{}" });
   const { code, lines } = await run(dir);
   assert.equal(code, 1);
-  assert.equal(lines[0], "SKILL.md");
+  assert.equal(lines[0], ".claude/commands/deploy.md");
   assert.match(lines[1]!, /^  3:1  error    GitHub token \[github-token\] ghp_\*{8} \(40 chars\); .*  no-secrets$/);
   assert.equal(lines.at(-1), "✗ Lint: 1 error, 0 warnings in 1 of 2 files.");
   assert.ok(!lines.join("\n").includes(FAKE_TOKEN));
 });
 
 test("the JSON report has a pinned shape and is the only output", async () => {
-  const dir = project({ "SKILL.md": `use ${FAKE_TOKEN}\n`, ".mcp.json": "{}" });
+  const dir = project({ ".claude/commands/deploy.md": `use ${FAKE_TOKEN}\n`, ".mcp.json": "{}" });
   const { code, lines } = await run(dir, ["--format", "json"]);
   assert.equal(code, 1);
   assert.equal(lines.length, 1);
   assert.ok(!lines[0]!.includes(FAKE_TOKEN));
   assert.deepEqual(JSON.parse(lines[0]!), {
     version: 1,
-    files: [".mcp.json", "SKILL.md"],
+    files: [".claude/commands/deploy.md", ".mcp.json"],
     findings: [
       {
-        file: "SKILL.md",
+        file: ".claude/commands/deploy.md",
         line: 1,
         column: 1,
         severity: "error",
@@ -136,7 +136,7 @@ test("the JSON report has a pinned shape and is the only output", async () => {
 });
 
 test("the config switches a rule off or changes its severity, and --max-warnings sets the limit", async () => {
-  const files = { "SKILL.md": `use ${FAKE_TOKEN}\n` };
+  const files = { ".claude/commands/deploy.md": `use ${FAKE_TOKEN}\n` };
   const off = project({ ...files, "vefkit.config.json": JSON.stringify({ lint: { rules: { "no-secrets": "off" } } }) });
   assert.deepEqual(await run(off), { code: 0, lines: ["✓ Lint: no findings in 1 file."] });
 

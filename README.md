@@ -633,8 +633,9 @@ many files were skipped and why. Symlinks are never followed. Binary files and f
 cannot be read are counted as skipped, not as scanned; a token stored as plain
 text in a binary file is still reported. A file that is not valid UTF-8 is
 counted the same way, with the reason `not text`. Gzip files are unpacked
-once and scanned like text; a gzip that is corrupt or over the size cap is not
-checked, and `scan` lists it by name under "Not checked for secrets". A run
+once and scanned like text. A file over 10 MB, a file or folder that cannot be
+read, and a gzip that is corrupt or over the size cap are not checked, and
+`scan` lists them by name under "Not checked for secrets". A run
 that did not check some file never prints "clean". The exit code is `1` when
 something is found, so it works in scripts.
 

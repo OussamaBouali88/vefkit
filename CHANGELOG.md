@@ -308,6 +308,10 @@ release notes can credit its author.
 
 ### Security
 
+- `vefkit scan` no longer says "clean" when it did not look inside a file: a
+  file over 10 MB and a file or folder it cannot read are listed under "Not
+  checked for secrets", and the JSON `status` is `unchecked`. The exit code is
+  unchanged.
 - The secret scan finds more spellings of a token: with invisible characters in
   it, with JSON, URL or HTML escapes, broken over up to four lines, or in a
   backtick string (`` apiKey = `…` ``). The `vefkit-allow` markers count only as

@@ -307,6 +307,11 @@ release notes can credit its author.
 
 ### Security By @mydd7 in #62.
 
+- The secret scan finds more spellings of a token: with invisible characters in
+  it, with JSON, URL or HTML escapes, broken over up to four lines, or in a
+  backtick string (`` apiKey = `…` ``). The `vefkit-allow` markers count only as
+  whole words, so text that merely contains one no longer switches the scan off
+  for that line. Reported by @mehmetalikaner.
 - File names are printed on one line with control characters shown as visible
   escapes (`\n`, `\x1b`, `\u2028` and so on) in the output of `vefkit scan`,
   `vefkit archive` and `vefkit lint`. A name with a line break or a terminal

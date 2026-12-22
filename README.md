@@ -545,6 +545,12 @@ numbers. A file in another encoding (Latin-1, for example) is listed with the
 reason `not text`: its readable bytes are still checked, but it does not count
 as scanned. Paths in every report use `/`, on Windows too.
 
+Each line is also checked with invisible characters removed and with JSON, URL
+and HTML escapes decoded once, so a token in a JSON string or a link is still
+found. A token that a terminal or an editor broke over up to four lines is put
+together again and reported on its first line; this covers formats with a fixed
+prefix, not passwords or `api_key = "…"` assignments.
+
 This is a safety net, not a guarantee. It catches known token formats; it cannot
 know that a random-looking string in prose is your password. For repos that
 matter, also turn on your git host's push protection

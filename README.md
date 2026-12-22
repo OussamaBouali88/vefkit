@@ -539,6 +539,11 @@ CLAUDE.md
 | `mcp/hard-coded-secret` | error | A string in `.mcp.json` (`env`, `headers`, `args` or anywhere else) matches a secret rule. The message names the field and suggests `${VAR}`; the value is never printed. |
 | `mcp/command-not-found` | warning | A server `command` is not on `PATH`, or a relative command path does not exist. `npx`, `uvx`, `docker` and values with `${VAR}` are not checked. |
 | `mcp/insecure-url` | warning | A server `url` uses `http://` or `ws://` for a host other than `localhost`, `127.x.x.x`, `[::1]` or `*.localhost`. |
+| `security/invisible-unicode` | error | Zero-width characters, bidirectional controls and Unicode tag characters (U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+E0000–U+E007F) in any agent file, also as `\u200b` escapes in JSON. The finding names the code point and column. |
+| `security/pipe-to-shell` | error | Download-and-run in one step (`curl … \| sh`, `wget … \| bash`, `bash <(curl …)`, `iex (irm …)`) in a hook command, an MCP `command`/`args`, or the text of a Markdown agent file. |
+| `security/risky-env` | warning | An `env` entry in `.mcp.json` or settings that makes programs load extra code: `LD_PRELOAD`, `LD_AUDIT`, `DYLD_INSERT_LIBRARIES`, `NODE_OPTIONS`, `PYTHONSTARTUP`, `GIT_SSH_COMMAND`, `BASH_ENV`, `PERL5OPT`, `RUBYOPT`. |
+| `security/html-comment-instructions` | warning | An HTML comment in a Markdown agent file that addresses the agent or tells it to act: hidden in the rendered view, readable by an agent. |
+| `security/remote-instructions` | warning | A line that tells the agent to fetch a URL and follow what it finds there. |
 
 Notes on the memory rules:
 
@@ -584,6 +589,25 @@ Notes on the `.mcp.json` rules:
 - `mcp/command-not-found` describes the machine it runs on. A command that is
   missing in CI can still exist on your laptop, so the rule is a warning;
   switch it off in CI if it only adds noise there.
+
+Notes on the security rules:
+
+- Agent files are an attack surface: a skill or `CLAUDE.md` copied from the
+  internet can carry text that a reviewer does not see. These rules look for
+  the known shapes of that. They are heuristics. A clean result does not prove
+  a file is safe, and a finding is a reason to read the line, not a verdict.
+- `security/invisible-unicode` leaves ordinary uses alone: an emoji with a
+  variation selector, a zero-width joiner inside an emoji sequence, the tag
+  characters of a flag emoji, and joiners between letters of scripts that
+  need them (Arabic, Persian, Devanagari and others).
+- `security/pipe-to-shell` treats a fenced code block in a Markdown file as
+  documentation and reports nothing there. In hook commands and `.mcp.json`
+  every match is reported, because that text is executed.
+- `security/html-comment-instructions` skips comments in code and comments
+  that tools write for themselves (`markdownlint`, `prettier-ignore`,
+  `vefkit-allow`). Claude Code removes block-level HTML comments from
+  `CLAUDE.md` before the model sees it; other tools and a direct file read do
+  not, which is why the rule stays on for every Markdown agent file.
 
 ### Lint configuration
 

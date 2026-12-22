@@ -8,6 +8,13 @@ All notable changes to vefkit are listed here. The format follows
 
 ### Added
 
+- `vefkit lint` security rules for content a reviewer does not see or that runs
+  code: `security/invisible-unicode` (zero-width characters, bidirectional
+  controls and Unicode tags, with code point and column),
+  `security/pipe-to-shell` (`curl … | sh` and similar in hooks, MCP commands
+  and Markdown text), `security/risky-env` (`LD_PRELOAD`, `NODE_OPTIONS`,
+  `GIT_SSH_COMMAND` and others), `security/html-comment-instructions` and
+  `security/remote-instructions` (#42).
 - `vefkit lint` rules for `.mcp.json`: `mcp/invalid-json` (with line and
   column), `mcp/schema` (a server without `command` or `url`, a `url` without
   `type`, wrong field types), `mcp/hard-coded-secret` (a credential in `env`,

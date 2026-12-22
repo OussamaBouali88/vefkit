@@ -250,6 +250,41 @@
                 "string",
                 "array"
               ]
+            },
+            "security/invisible-unicode": {
+              "description": "Invisible characters (zero-width, bidirectional controls, Unicode tags) can hide instructions from a reviewer. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "security/pipe-to-shell": {
+              "description": "A command downloads a script and runs it in one step (curl … | sh), so its content is never reviewed. Default: error.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "security/risky-env": {
+              "description": "An env entry changes how programs load code (LD_PRELOAD, NODE_OPTIONS, GIT_SSH_COMMAND …). Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "security/html-comment-instructions": {
+              "description": "An HTML comment holds instructions: hidden in the rendered file, still readable by an agent. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            "security/remote-instructions": {
+              "description": "The file tells the agent to fetch a URL and follow what it finds, so whoever controls the URL controls the agent. Default: warning.",
+              "type": [
+                "string",
+                "array"
+              ]
             }
           }
         }

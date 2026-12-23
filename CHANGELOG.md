@@ -11,6 +11,7 @@ release notes can credit its author.
 
 ### Added
 
+- `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly and on pushes to `main`; results appear under Security → Code scanning (#86). By @mehmetalikaner in #204.
 - Three short guides in `docs/guides/`: keep Claude Code sessions after 30 days,
   find API keys in transcripts, and check `CLAUDE.md`, `AGENTS.md`, skills and
   `.mcp.json`; linked from the top of the README.

@@ -52,9 +52,10 @@ export function artifactUri(file: string): { uri: string; uriBaseId?: string } {
   return { uri, uriBaseId: "%SRCROOT%" };
 }
 
-/** Stable across runs while rule, file and line stay the same, so a re-run does not open a second alert. */
-export function fingerprint(rule: string, file: string, line: number): string {
-  return createHash("sha256").update(`${rule}\0${file.replace(/\\/g, "/")}\0${line}`).digest("hex").slice(0, 32);
+/** Stable across runs while rule, file, line and entry stay the same, so a re-run does not open a second alert. */
+export function fingerprint(rule: string, file: string, line: number, entry?: string): string {
+  const key = `${rule}\0${file.replace(/\\/g, "/")}\0${line}${entry !== undefined ? `\0${entry}` : ""}`;
+  return createHash("sha256").update(key).digest("hex").slice(0, 32);
 }
 
 function log(rules: SarifRule[], results: SarifResult[]): string {
@@ -98,25 +99,28 @@ function secretRules(rules: readonly SecretRule[]): SarifRule[] {
 }
 
 function secretResult(file: string, finding: SecretFinding): SarifResult {
-  const inName = finding.line < 1;
+  const inEntry = Boolean(finding.entry);
+  const inName = !inEntry && finding.line < 1;
   return {
     ruleId: finding.rule,
     level: "error",
     message: {
-      text: inName
-        ? `${finding.description} in the file or folder name: ${finding.preview}. Rename the file and rotate the credential.`
-        : `${finding.description}: ${finding.preview}. Remove it from the file and rotate the credential.`,
+      text: inEntry
+        ? `${finding.description} (${finding.entry}): ${finding.preview}. Remove the entry from the approved commands and rotate the credential.`
+        : inName
+          ? `${finding.description} in the file or folder name: ${finding.preview}. Rename the file and rotate the credential.`
+          : `${finding.description}: ${finding.preview}. Remove it from the file and rotate the credential.`,
     },
     locations: [
       {
         physicalLocation: {
           artifactLocation: artifactUri(file),
-          // a finding in a name has no line; SARIF lines start at 1
-          ...(inName ? {} : { region: { startLine: finding.line } }),
+          // a finding in a name or key path has no line; SARIF lines start at 1
+          ...(finding.line > 0 ? { region: { startLine: finding.line } } : {}),
         },
       },
     ],
-    partialFingerprints: { "vefkitSecret/v1": fingerprint(finding.rule, file, finding.line) },
+    partialFingerprints: { "vefkitSecret/v1": fingerprint(finding.rule, file, finding.line, finding.entry) },
   };
 }
 

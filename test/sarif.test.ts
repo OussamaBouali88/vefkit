@@ -169,6 +169,41 @@ test("scan --format sarif lists the claude-permission-allow rule when it reports
   assert.ok(!raw.includes(token));
 });
 
+test("scan --format sarif distinguishes two permissions.allow entries by key path", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-sarif-two-entries-"));
+  const first = "Zq8Kp3Wx9Lm2Vb7Nc4Td5Yh6";
+  const second = "M4nP7qR2sT9vW3xZ6bC1dF8g";
+  write(
+    path.join(dir, ".claude/settings.local.json"),
+    JSON.stringify({
+      permissions: {
+        allow: [
+          `Bash(curl -H "Authorization: Basic ${first}" https://example.invalid)`,
+          `Bash(curl -H "Authorization: Basic ${second}" https://example.invalid)`,
+        ],
+      },
+    }),
+  );
+  const { code, doc, raw } = await sarif(scanCommand, dir, []);
+  assert.equal(code, 1);
+  assert.deepEqual(validateSchema(doc, schema), []);
+  const results = doc.runs[0]!.results;
+  assert.equal(results.length, 2);
+  assert.deepEqual(results.map((r) => r.message.text), [
+    `Approved command embeds an inline Authorization Basic credential (permissions.allow[0]): Authorization Basic ******** (${first.length} chars). Remove the entry from the approved commands and rotate the credential.`,
+    `Approved command embeds an inline Authorization Basic credential (permissions.allow[1]): Authorization Basic ******** (${second.length} chars). Remove the entry from the approved commands and rotate the credential.`,
+  ]);
+  assert.deepEqual(
+    results.map((r) => r.partialFingerprints["vefkitSecret/v1"]),
+    [
+      fingerprint("claude-permission-allow", ".claude/settings.local.json", 0, "permissions.allow[0]"),
+      fingerprint("claude-permission-allow", ".claude/settings.local.json", 0, "permissions.allow[1]"),
+    ],
+  );
+  assert.notEqual(results[0]!.partialFingerprints["vefkitSecret/v1"], results[1]!.partialFingerprints["vefkitSecret/v1"]);
+  assert.ok(!raw.includes(first) && !raw.includes(second));
+});
+
 test("the README shows a workflow that uploads the SARIF file", () => {
   const readme = readFileSync("README.md", "utf8");
   assert.match(readme, /--format sarif > vefkit\.sarif/);

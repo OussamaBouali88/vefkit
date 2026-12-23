@@ -6,7 +6,7 @@ import { CLAUDE_PERMISSION_RULE_ID, scanClaudePermissions } from "./claude-setti
 import * as git from "./git.js";
 import { printablePath } from "../printable.js";
 import { acquireLock } from "./lock.js";
-import { allowPatterns, buildSecretRules, disabledRulesNotice, scanFile, suppressedNotice, type SecretsConfig } from "./secrets.js";
+import { allowPatterns, buildSecretRules, disabledRulesNotice, redactText, scanFile, setRedactionRules, suppressedNotice, type SecretsConfig } from "./secrets.js";
 import { sessionNames } from "./session-page.js";
 import {
   applyPlan,
@@ -68,7 +68,8 @@ function plural(n: number, word: string): string {
 
 function printList(log: Logger, sign: string, items: readonly string[], verbose: boolean): void {
   const shown = verbose ? items : items.slice(0, LIST_LIMIT);
-  for (const item of shown) log(`    ${sign} ${printablePath(item)}`);
+  // Mirror removals list archive paths that were never checked by scanNames.
+  for (const item of shown) log(`    ${sign} ${printablePath(redactText(item))}`);
   if (items.length > shown.length) log(`    … ${items.length - shown.length} more (use --verbose)`);
 }
 
@@ -118,7 +119,7 @@ function printCoverage(log: Logger, report: Logger, plan: SourcePlan, verbose: b
 function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], verbose: boolean): void {
   for (const plan of plans) {
     if (plan.missing) {
-      log(`- ${printablePath(plan.source.from)}${via(plan)} → ${plan.source.to}/  skipped (source folder missing)`);
+      log(`- ${printablePath(redactText(plan.source.from))}${redactText(via(plan))} → ${printablePath(redactText(plan.source.to))}/  skipped (source folder missing)`);
       continue;
     }
     // Source-side symlinks are counted next to the ordinary excludes so a
@@ -126,7 +127,7 @@ function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], v
     const excluded = plan.coverage ? plan.skipped.filter(s => !s.conversion) : plan.skipped;
     const symlinks = excluded.filter((s) => s.reason === "symlink").length;
     log(
-      `✓ ${printablePath(plan.source.from)}${via(plan)} → ${plan.source.to}/  ` +
+      `✓ ${printablePath(redactText(plan.source.from))}${redactText(via(plan))} → ${printablePath(redactText(plan.source.to))}/  ` +
         `+${plan.add.length} ~${plan.modify.length} -${plan.remove.length}, ` +
         `${plan.unchanged} unchanged, ${excluded.length} excluded, ` +
         `${plural(symlinks, "symlink")} skipped`,
@@ -136,7 +137,7 @@ function printPlans(log: Logger, report: Logger, plans: readonly SourcePlan[], v
     printList(log, "-", plan.remove, verbose);
     if (!verbose && excluded.length > 0) log(formatSkippedSummary(excluded));
     if (verbose) {
-      for (const s of plan.skipped) log(`    ! ${printablePath(`${plan.source.to}/${s.rel}`)}  (${s.reason})`);
+      for (const s of plan.skipped) log(`    ! ${printablePath(redactText(`${plan.source.to}/${s.rel}`))}  (${redactText(s.reason)})`);
     }
     printCoverage(log, report, plan, verbose);
   }
@@ -149,7 +150,7 @@ function printSecrets(log: Logger, result: ArchiveResult, afterCopy: boolean): v
   log(`✗ Secret scan blocked the commit: ${plural(total, "finding")} in ${plural(secrets.length, "file")}.`);
   const seenRotate = new Set<string>();
   for (const file of secrets) {
-    log(`  ${printablePath(file.file)}`);
+    log(`  ${printablePath(redactText(file.file))}`);
     for (const f of file.findings) {
       log(
         f.entry
@@ -250,6 +251,7 @@ export function runArchive(
   report: Logger = console.log,
 ): ArchiveResult {
   const log: Logger = options.quiet ? () => {} : report;
+  setRedactionRules(buildSecretRules(options.secrets));
   if (options.only?.length) config = { ...config, sources: selectSources(config.sources, options.only) };
   // Nothing to archive is a configuration problem: say what to edit, before any git command runs.
   if (config.sources.every(missingSource)) throw new ConfigError(noSourcesMessage(config, options));
@@ -330,7 +332,7 @@ function archiveRepo(
     report("");
     report(`✗ Secret scan blocked the commit: ${plural(named.length, "file")} with a secret in the file or folder name.`);
     for (const file of named.slice(0, LIST_LIMIT)) {
-      report(`  ${printablePath(file.file)}`);
+      report(`  ${printablePath(redactText(file.file))}`);
       for (const f of file.findings) report(`    name: ${f.description} [${f.rule}]  ${f.preview}`);
     }
     if (named.length > LIST_LIMIT) report(`  … ${named.length - LIST_LIMIT} more`);

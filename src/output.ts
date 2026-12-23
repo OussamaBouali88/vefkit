@@ -1,5 +1,5 @@
 import type { ArchiveResult } from "./archive/run.js";
-import type { SecretFinding } from "./archive/secrets.js";
+import { redactText, type SecretFinding } from "./archive/secrets.js";
 import type { ScanResult } from "./commands/scan.js";
 import { portable } from "./printable.js";
 
@@ -35,7 +35,7 @@ export interface SecretRow {
 
 function rows(file: string, findings: readonly SecretFinding[]): SecretRow[] {
   return findings.map((f) => ({
-    file: portable(file),
+    file: portable(redactText(file)),
     line: f.line,
     rule: f.rule,
     description: f.description,
@@ -49,8 +49,8 @@ export function archiveReport(result: ArchiveResult, disabledRules: readonly str
   return {
     status: result.status,
     sources: result.plans.map((plan) => ({
-      from: portable(plan.source.from),
-      to: plan.source.to,
+      from: portable(redactText(plan.source.from)),
+      to: redactText(plan.source.to),
       missing: plan.missing,
       added: plan.add.length,
       modified: plan.modify.length,
@@ -60,9 +60,9 @@ export function archiveReport(result: ArchiveResult, disabledRules: readonly str
       // Report counts only, including when a file name blocked the scan.
       ...(plan.coverage && { coverage: { ...plan.coverage, rewritten: plan.coverage.rewritten.length } }),
     })),
-    secrets: result.secrets.flatMap((file) => rows(file.file, file.findings).map((row) => ({ ...row, archivePath: portable(file.rel) }))),
-    allowed: result.allowed.map((file) => portable(file)),
-    unscanned: result.unscanned.map((entry) => ({ file: portable(entry.rel), reason: entry.reason })),
+    secrets: result.secrets.flatMap((file) => rows(file.file, file.findings).map((row) => ({ ...row, archivePath: portable(redactText(file.rel)) }))),
+    allowed: result.allowed.map((file) => portable(redactText(file))),
+    unscanned: result.unscanned.map((entry) => ({ file: portable(redactText(entry.rel)), reason: redactText(entry.reason) })),
     disabledRules: [...disabledRules],
     suppressed: result.suppressed,
     commit: result.commit ?? null,
@@ -81,8 +81,8 @@ export function scanReport(
     scanned: result.scanned,
     skipped: result.skipped.length,
     secrets: result.secrets.flatMap((file) => rows(file.file, file.findings)),
-    unscanned: result.unscanned.map((entry) => ({ file: portable(entry.file), reason: entry.reason })),
-    notices: notices.map((notice) => `${notice.where} was not applied (${notice.reason})`),
+    unscanned: result.unscanned.map((entry) => ({ file: portable(redactText(entry.file)), reason: redactText(entry.reason) })),
+    notices: notices.map((notice) => redactText(`${notice.where} was not applied (${notice.reason})`)),
     disabledRules: [...disabledRules],
     suppressed: result.suppressed,
   };

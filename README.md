@@ -533,6 +533,23 @@ holds a secret blocks the run and is shown masked:
     - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.
 ```
 
+A finding shows the file and line (or `name:` for a secret in a file or folder
+name), the rule and its description, the rotation link when one is known, and a
+redacted preview: **at most the rule's fixed public prefix** (such as `ghp_`,
+`AKIA`, `sk-ant-`, `sk-or-v1-`, `r8_`, `SG.` or
+`https://hooks.slack.com/services/`), followed by `******** (N chars)`. Generic
+rules — private key blocks, AWS secret access keys, Discord webhook tokens,
+Telegram bot tokens, passwords in `curl` commands, `Authorization: Bearer`
+headers, passwords inside URLs, hard-coded secret assignments and custom rules —
+have no public prefix, so their preview is only `******** (N chars)`.
+
+A finding never shows any other part of a secret: no head, tail or middle of
+the value; no unmasked secret in a file or folder name (including finding paths
+and mirror-removal lines); and no secret echoed by a config, git or CLI error,
+including `git push` output (those messages are masked before they are printed
+with built-in and configured custom rules). This applies to text, JSON and SARIF
+output, in normal, `--verbose` and `--dry-run` runs alike.
+
 Detected: private key blocks, AWS access keys, AWS secret access keys, GitHub tokens, Anthropic and
 OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, npm
 tokens, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tokens, Hugging Face tokens, SendGrid keys, JWTs, passwords inside

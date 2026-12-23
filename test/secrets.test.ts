@@ -357,8 +357,8 @@ test("aws-secret-key: found next to its name in credentials, env and JSON form, 
   for (const line of found) {
     const findings = scanText(line);
     assert.deepEqual(findings.map((f) => f.rule), ["aws-secret-key"], line);
-    // only the value is redacted; the name is not part of the preview
-    assert.equal(findings[0]!.preview, `${value.slice(0, 4).replace(/^./, line.includes('"/') ? "/" : value[0]!)}******** (40 chars)`, line);
+    // no public prefix: only the length is shown
+    assert.equal(findings[0]!.preview, "******** (40 chars)", line);
     assert.ok(!findings[0]!.preview.includes("secret"), line);
   }
   const clean = [
@@ -392,7 +392,7 @@ test("curl-user-password and bearer-token: values are found, prompts, variables 
   for (const [line, rule, secret] of found) {
     const findings = scanText(line);
     assert.deepEqual(findings.map((f) => f.rule), [rule], line);
-    assert.equal(findings[0]!.preview, `${secret.slice(0, 4)}******** (${secret.length} chars)`, line);
+    assert.equal(findings[0]!.preview, `******** (${secret.length} chars)`, line);
   }
   const clean = [
     `curl -u admin https://api.internal/v1/jobs`,

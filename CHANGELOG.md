@@ -358,6 +358,12 @@ release notes can credit its author.
   backtick string (`` apiKey = `…` ``). The `vefkit-allow` markers count only as
   whole words, so text that merely contains one no longer switches the scan off
   for that line. Reported by @mehmetalikaner.
+- A secret finding shows at most the rule's fixed public prefix (`ghp_`,
+  `AKIA`, `sk-ant-`, `sk-or-v1-`, `r8_`, `SG.`, …) followed by
+  `******** (N chars)`; generic and custom rules show only the length. Config
+  and git error messages mask secrets in paths and messages before printing, so
+  text, JSON and SARIF output, including `--verbose` and `--dry-run`, never
+  reveal more of a secret than its fixed prefix (#79).
 - File names are printed on one line with control characters shown as visible
   escapes (`\n`, `\x1b`, `\u2028` and so on) in the output of `vefkit scan`,
   `vefkit archive` and `vefkit lint`. A name with a line break or a terminal

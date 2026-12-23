@@ -17,6 +17,8 @@ export interface SecretRule {
   regex: RegExp;
   /** capture group that holds the secret itself (default: whole match) */
   group?: number;
+  /** fixed, public prefix that may be shown in a redacted preview; nothing else is ever shown */
+  previewPrefix?: string;
   /** official vendor page for revoking or rotating this credential */
   rotate?: string;
   /** `secrets.allowPatterns` of the config: a value that matches one is not a finding */
@@ -65,6 +67,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "aws-access-key",
     description: "AWS access key ID",
     regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
+    previewPrefix: "AKIA",
     rotate: "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
   },
   {
@@ -81,6 +84,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "github-token",
     description: "GitHub token",
     regex: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/g,
+    previewPrefix: "ghp_",
     rotate: "https://github.com/settings/tokens",
   },
   {
@@ -88,36 +92,42 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "GitLab access token",
     // Newer tokens end in "." plus 9 characters.
     regex: /\bglpat-(?:[A-Za-z0-9_-]{27,}\.[0-9a-z]{9}\b|[A-Za-z0-9_-]{20,})/g,
+    previewPrefix: "glpat-",
     rotate: "https://docs.gitlab.com/user/profile/personal_access_tokens/",
   },
   {
     id: "anthropic-key",
     description: "Anthropic API key",
     regex: /\bsk-ant-[A-Za-z0-9_-]{24,}/g,
+    previewPrefix: "sk-ant-",
     rotate: "https://console.anthropic.com/settings/keys",
   },
   {
     id: "openai-key",
     description: "OpenAI API key",
     regex: /\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{24,}|\bsk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}\b/g,
+    previewPrefix: "sk-",
     rotate: "https://platform.openai.com/api-keys",
   },
   {
     id: "google-api-key",
     description: "Google API key",
     regex: /\bAIza[0-9A-Za-z_-]{35}\b/g,
+    previewPrefix: "AIza",
     rotate: "https://console.cloud.google.com/apis/credentials",
   },
   {
     id: "slack-token",
     description: "Slack token",
     regex: /\bxox[abeprs]-[A-Za-z0-9-]{10,}/g,
+    previewPrefix: "xox",
     rotate: "https://api.slack.com/apps",
   },
   {
     id: "slack-webhook",
     description: "Slack webhook URL",
     regex: /https:\/\/hooks\.slack\.com\/services\/T[A-Za-z0-9]+\/B[A-Za-z0-9]+\/[A-Za-z0-9]+/g,
+    previewPrefix: "https://hooks.slack.com/services/",
     rotate: "https://api.slack.com/apps",
   },
   {
@@ -131,18 +141,21 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "stripe-key",
     description: "Stripe live key",
     regex: /\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b/g,
+    previewPrefix: "sk_live_",
     rotate: "https://dashboard.stripe.com/apikeys",
   },
   {
     id: "npm-token",
     description: "npm access token",
     regex: /\bnpm_[A-Za-z0-9]{36}\b/g,
+    previewPrefix: "npm_",
     rotate: "https://www.npmjs.com/settings/tokens",
   },
   {
     id: "twilio-key",
     description: "Twilio API key SID",
     regex: /\bSK[0-9a-fA-F]{32}\b/g,
+    previewPrefix: "SK",
     rotate: "https://console.twilio.com/us1/account/keys-credentials/api-keys",
   },
   {
@@ -155,12 +168,14 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "jwt",
     description: "JSON Web Token",
     regex: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g,
+    previewPrefix: "eyJ",
   },
   {
     // "sk-or-v1-" and 64 lowercase hex characters: https://openrouter.ai/docs/api/reference/authentication
     id: "openrouter-key",
     description: "OpenRouter API key",
     regex: /\bsk-or-v1-[0-9a-f]{64}\b/g,
+    previewPrefix: "sk-or-v1-",
     rotate: "https://openrouter.ai/settings/keys",
   },
   {
@@ -168,12 +183,14 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "replicate-token",
     description: "Replicate API token",
     regex: /\br8_[A-Za-z0-9_-]{37}(?![A-Za-z0-9_-])/g,
+    previewPrefix: "r8_",
     rotate: "https://replicate.com/account/api-tokens",
   },
   {
     id: "huggingface-token",
     description: "Hugging Face access token",
     regex: /\bhf_[A-Za-z0-9]{34,}\b/g,
+    previewPrefix: "hf_",
     rotate: "https://huggingface.co/settings/tokens",
   },
   {
@@ -181,6 +198,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "sendgrid-key",
     description: "SendGrid API key",
     regex: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g,
+    previewPrefix: "SG.",
     rotate: "https://app.sendgrid.com/settings/api_keys",
   },
   {
@@ -274,9 +292,54 @@ function looksLikeReference(value: string): boolean {
   return rest !== value && /^[\w./:~\\-]*$/.test(rest);
 }
 
-function redact(secret: string): string {
-  const head = secret.slice(0, Math.min(4, Math.floor(secret.length / 4)));
-  return `${head}${"*".repeat(8)} (${secret.length} chars)`;
+function redact(secret: string, rule: SecretRule): string {
+  // Only the rule's fixed public prefix may be shown, and only when this
+  // match actually starts with it (a rule can have several prefix variants).
+  const prefix = rule.previewPrefix && secret.startsWith(rule.previewPrefix) ? rule.previewPrefix : "";
+  return `${prefix}${"*".repeat(8)} (${secret.length} chars)`;
+}
+
+/** Redaction rules used by `redactText` when a caller does not pass its own. */
+let activeRedactionRules: readonly SecretRule[] = SECRET_RULES;
+
+/** Sets the rules used to mask config, git and CLI output for the current run. */
+export function setRedactionRules(rules?: readonly SecretRule[]): void {
+  activeRedactionRules = rules?.length ? rules : SECRET_RULES;
+}
+
+/**
+ * Masks every secret-looking substring in arbitrary text before it is printed:
+ * config errors, git output and report paths can echo a token from a file name
+ * or a message. Custom rules from the config are included in `rules`.
+ */
+export function redactText(text: string, rules: readonly SecretRule[] = activeRedactionRules): string {
+  // path.join and path.resolve collapse "://" to ":/" in file paths, so a
+  // webhook URL in a path is detected only after restoring the scheme slashes.
+  // Bound the scheme: an unbounded `[a-z0-9+.-]*` backtracks from every start
+  // on long dotted text ("a.a.a…"), which takes quadratic time.
+  const repaired = text.replace(/\b([a-z][a-z0-9+.-]{0,31}):\/([^/])/gi, "$1://$2");
+  const secrets = new Set<string>();
+  for (const source of [text, repaired]) {
+    for (const line of source.split(/\r\n|\r|\n/)) {
+      for (const rule of rules) {
+        rule.regex.lastIndex = 0;
+        for (const m of line.matchAll(rule.regex)) {
+          const secret = m[rule.group ?? 0] ?? m[0];
+          if (secret) secrets.add(secret);
+        }
+      }
+    }
+  }
+  const masked = new Set<string>();
+  for (const secret of secrets) {
+    masked.add(secret);
+    if (secret.includes("://")) masked.add(secret.replace("://", ":/"));
+  }
+  let out = text;
+  for (const secret of [...masked].sort((a, b) => b.length - a.length)) {
+    out = out.replaceAll(secret, "********");
+  }
+  return out;
 }
 
 /** True when the buffer looks like binary data (NUL byte in the first 8 KB). */
@@ -367,7 +430,7 @@ function scanLines(
         rule: rule.id,
         description: rule.description + note,
         line: i + 1,
-        preview: redact(secret),
+        preview: redact(secret, rule),
         digest: createHash("sha256").update(secret).digest("hex"),
         ...(rule.rotate ? { rotate: rule.rotate } : {}),
       });

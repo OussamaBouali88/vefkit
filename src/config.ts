@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { CLAUDE_PERMISSION_RULE_ID } from "./archive/claude-settings.js";
 import { findProtectedReinclude, isProtectedPath, parseSize } from "./archive/exclude.js";
 import { DEFAULT_DECODE_DEPTH, MAX_DECODE_DEPTH } from "./archive/base64.js";
-import { SECRET_RULES, type SecretsConfig } from "./archive/secrets.js";
+import { buildSecretRules, redactText, SECRET_RULES, setRedactionRules, type SecretsConfig } from "./archive/secrets.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { PRESET_NAMES, PresetError, resolvePreset, type Preset, type PresetName } from "./presets.js";
 import type { LintConfig, RuleSetting } from "./lint/types.js";
@@ -14,6 +14,10 @@ export const CONFIG_FILENAMES = ["vefkit.config.json", "vefkit.config.mjs", "vef
 
 export class ConfigError extends Error {
   override name = "ConfigError";
+  constructor(message: string) {
+    // Config errors echo paths and values from the config file.
+    super(redactText(message));
+  }
 }
 
 export type SessionFormat = "claude-code" | "antigravity" | "opencode" | "muse" | "codex";
@@ -430,11 +434,14 @@ export function parseLintConfig(raw: unknown): LintConfig {
 export function parseConfig(raw: unknown, file: string, home?: string, env: NodeJS.ProcessEnv = process.env): VefkitConfig {
   if (!isRecord(raw)) throw new ConfigError(`${path.basename(file)} must contain an object`);
   const config: VefkitConfig = { file };
+  // Parse secrets first so errors in the other sections are masked with the
+  // custom rules from this config too.
+  if (raw.secrets !== undefined) config.secrets = parseSecretsConfig(raw.secrets);
+  setRedactionRules(buildSecretRules(config.secrets));
   if (raw.archive !== undefined) {
     config.archive = parseArchiveConfig(raw.archive, path.dirname(file), home, env);
   }
   if (raw.lint !== undefined) config.lint = parseLintConfig(raw.lint);
-  if (raw.secrets !== undefined) config.secrets = parseSecretsConfig(raw.secrets);
   return config;
 }
 

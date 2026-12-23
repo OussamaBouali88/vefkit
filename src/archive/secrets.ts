@@ -33,6 +33,11 @@ export interface SecretFinding {
   digest?: string;
   /** official vendor page for revoking or rotating this credential */
   rotate?: string;
+  /**
+   * Key path for a finding in a structured config (e.g. `permissions.allow[0]`).
+   * When set, reports show this instead of a file line number.
+   */
+  entry?: string;
 }
 
 /** Put this marker on a line to accept a known false positive. */
@@ -44,6 +49,11 @@ export const ALLOW_NEXT_LINE_MARKER = "vefkit-allow-next-line";
 // one, while "<!--vefkit-allow-->" is.
 const SAME_LINE_ALLOW = new RegExp(`(?<!\\w-?)${ALLOW_MARKER}(?!-?\\w)`);
 const NEXT_LINE_ALLOW = new RegExp(`(?<!\\w-?)${ALLOW_NEXT_LINE_MARKER}(?!-?\\w)`);
+
+/** True when a single line carries a whole-word `vefkit-allow` marker. */
+export function hasAllowMarker(line: string): boolean {
+  return SAME_LINE_ALLOW.test(line);
+}
 
 export const SECRET_RULES: readonly SecretRule[] = [
   {
@@ -221,13 +231,24 @@ const PLACEHOLDER =
 const SAMPLE_TOKEN = /EXAMPLE|PLACEHOLDER|YOUR[_-]|x{8}|X{8}/;
 
 /** Longest part of a value that an `allowPatterns` regex sees. It bounds the work; it does not make a nested quantifier such as `(a+)+$` safe. */
-const ALLOW_INPUT_LIMIT = 512;
+export const ALLOW_INPUT_LIMIT = 512;
+
+/** Compiled `secrets.allowPatterns`, shared with the Claude settings check. */
+export function allowPatterns(config?: SecretsConfig): readonly RegExp[] {
+  return (config?.allowPatterns ?? []).map((pattern) => new RegExp(pattern));
+}
+
+/** True when `secrets.allowPatterns` accepts the value, bounded like every other rule. */
+export function matchesAllowPatterns(value: string, allow: readonly RegExp[] | undefined): boolean {
+  if (!allow?.length) return false;
+  const head = value.slice(0, ALLOW_INPUT_LIMIT);
+  return allow.some((pattern) => pattern.test(head));
+}
 
 /** True when the value is a documented sample or matches one of the rule's `allowPatterns`. */
 function isSuppressed(rule: SecretRule, value: string): boolean {
   if (rule.group === undefined && rule.id !== "private-key" && SAMPLE_TOKEN.test(value)) return true;
-  const head = value.slice(0, ALLOW_INPUT_LIMIT);
-  return rule.allow?.some((pattern) => pattern.test(head)) ?? false;
+  return matchesAllowPatterns(value, rule.allow);
 }
 
 function looksLikePlaceholder(value: string): boolean {
@@ -332,7 +353,7 @@ function scanLines(
   // base64 that `base64` wrapped over several lines: decoded as one text, reported on its first line
   const wrapped64 = decode && decode.depth > 0 ? wrappedBase64(lines) : null;
   const skip = (i: number) =>
-    honorMarkers && (SAME_LINE_ALLOW.test(lines[i]!) || (i > 0 && NEXT_LINE_ALLOW.test(lines[i - 1]!)));
+    honorMarkers && (hasAllowMarker(lines[i]!) || (i > 0 && NEXT_LINE_ALLOW.test(lines[i - 1]!)));
   for (let i = 0; i < lines.length; i++) {
     if (skip(i)) continue;
     const line = lines[i]!;
@@ -510,7 +531,7 @@ export interface SecretsConfig {
 /** The rules a run scans with: the built-in ones that are not disabled, then the custom ones. */
 export function buildSecretRules(config?: SecretsConfig): readonly SecretRule[] {
   if (!config || (config.disabledRules.length === 0 && config.rules.length === 0 && !config.allowPatterns?.length)) return SECRET_RULES;
-  const allow = (config.allowPatterns ?? []).map((pattern) => new RegExp(pattern));
+  const allow = allowPatterns(config);
   const withAllow = <T extends SecretRule>(rule: T): T => (allow.length ? { ...rule, allow } : rule);
   return [
     ...SECRET_RULES.filter((rule) => !config.disabledRules.includes(rule.id)).map(withAllow),

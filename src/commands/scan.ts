@@ -1,6 +1,7 @@
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { CLAUDE_PERMISSION_RULE_ID, scanClaudePermissions } from "../archive/claude-settings.js";
 import {
   createExcludeMatcher,
   DEFAULT_EXCLUDES,
@@ -12,11 +13,13 @@ import {
 } from "../archive/exclude.js";
 import { formatSkippedSummary } from "../archive/run.js";
 import {
+  allowPatterns,
   buildSecretRules,
   disabledRulesNotice,
   suppressedNotice,
   scanFile as scanBytes,
   SECRET_RULES,
+  type SecretsConfig,
   type SecretFinding,
   type SecretRule,
 } from "../archive/secrets.js";
@@ -164,6 +167,8 @@ export function scanPaths(
   rules: readonly SecretRule[] = SECRET_RULES,
   /** levels of base64 to decode (`archive.decodeDepth`) */
   decodeDepth?: number,
+  /** `secrets` config, applied to the dedicated Claude permissions check too */
+  secrets?: SecretsConfig,
 ): ScanResult {
   const baseMatcher = createExcludeMatcher(exclude, asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
   const credentialMatcher = createExcludeMatcher(CREDENTIAL_NAME_PATTERNS, []);
@@ -316,6 +321,40 @@ export function scanPaths(
         onExcludedDir,
       );
       for (const entry of skipped) result.skipped.push({ ...entry, rel: display(path.join(abs, entry.rel)) });
+
+      // Claude Code's "Don't ask again" approvals live in permissions.allow
+      // command strings. The ordinary walk above applies the secret rules to
+      // these JSON files; this dedicated check adds entries whose command
+      // embeds a credential the rules do not recognise. Each entry is its own
+      // unit and is reported by key path. An explicit -e still wins, but a
+      // .gitignore line or --as-archive must not hide the check.
+      const settingsMatcher = createExcludeMatcher(exclude, []);
+      if (!secrets?.disabledRules.includes(CLAUDE_PERMISSION_RULE_ID)) {
+        const scannedSettings = scanClaudePermissions(abs, {
+          allow: allowPatterns(secrets),
+          seenDigests: (rel) =>
+            new Set(
+              result.secrets
+                .find((s) => s.file === display(path.join(abs, rel)))
+                ?.findings.map((f) => f.digest)
+                .filter((d): d is string => Boolean(d)) ?? [],
+            ),
+        });
+        result.suppressed += scannedSettings.suppressed;
+        for (const group of scannedSettings.groups) {
+          if (settingsMatcher.match(group.file, false) || settingsMatcher.match(".claude", true)) continue;
+          const file = display(path.join(abs, group.file));
+          let existing = result.secrets.find((s) => s.file === file);
+          for (const finding of group.findings) {
+            if (existing?.findings.some((f) => f.rule === finding.rule && f.entry === finding.entry)) continue;
+            if (!existing) {
+              existing = { file, findings: [] };
+              result.secrets.push(existing);
+            }
+            existing.findings.push(finding);
+          }
+        }
+      }
     } else if (!stat.isFile()) {
       result.skipped.push({ rel: display(abs), reason: "not a regular file" });
     } else if (stat.size > MAX_FILE_SIZE) {
@@ -356,6 +395,12 @@ files and files that cannot be read are counted as skipped, not as scanned.
 Files over 10 MB and paths that cannot be read are listed by name, and the
 run is then not reported as clean.
 A vefkit.config.json in the folder is not read.
+
+The permissions.allow entries in .claude/settings.local.json and
+.claude/settings.json are checked as commands in their own right. A command
+that embeds a credential is reported by its key path (permissions.allow[0]),
+never by printing the command or the credential. These files are only read,
+never rewritten.
 
 --gitignore adds each scanned folder's root .gitignore patterns to that
 folder's excludes; files they ignore are skipped with the reason
@@ -438,6 +483,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       },
       rules,
       loaded?.archive?.decodeDepth,
+      secrets,
     );
     if (writing) {
       let entries = baselineEntries(scanned.secrets);
@@ -479,7 +525,13 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       const seenRotate = new Set<string>();
       for (const file of result.secrets) {
         log(`  ${printablePath(file.file)}`);
-        for (const f of file.findings) log(`    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`);
+        for (const f of file.findings) {
+          log(
+            f.entry
+              ? `    ${f.entry}: ${f.description} [${f.rule}]  ${f.preview}`
+              : `    line ${f.line}: ${f.description} [${f.rule}]  ${f.preview}`,
+          );
+        }
       }
       for (const file of result.secrets) {
         for (const f of file.findings) {

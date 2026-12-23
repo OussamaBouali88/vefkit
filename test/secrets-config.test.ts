@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -273,6 +273,31 @@ test("sample filter and allowPatterns are counted; scan and archive print and re
   const archived = await run(archiveCommand, repo);
   assert.equal(archived.code, 0);
   assert.match(archived.out, /2 findings let through by the built-in sample filter or secrets\.allowPatterns/);
+});
+
+test("claude-permission-allow can be disabled and honour allowPatterns", async () => {
+  const token = "Zq8Kp3Wx9Lm2Vb7Nc4Td5Yh6";
+  const settings = JSON.stringify({
+    permissions: { allow: [`Bash(curl -H "Authorization: Basic ${token}" https://example.invalid)`] },
+  });
+  assert.deepEqual(parseSecretsConfig({ disabledRules: ["claude-permission-allow"] }).disabledRules, ["claude-permission-allow"]);
+
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-secrets-claude-"));
+  write(path.join(dir, ".claude/settings.local.json"), settings);
+  write(path.join(dir, "vefkit.config.json"), JSON.stringify({ secrets: { disabledRules: ["claude-permission-allow"] } }));
+  assert.equal((await run(scanCommand, dir, [".", "--config", "vefkit.config.json"])).code, 0);
+
+  write(path.join(dir, "vefkit.config.json"), JSON.stringify({ secrets: { allowPatterns: ["^Zq8Kp3"] } }));
+  const allowed = await run(scanCommand, dir, [".", "--config", "vefkit.config.json"]);
+  assert.equal(allowed.code, 0);
+  assert.match(allowed.out, /1 finding let through by the built-in sample filter or secrets\.allowPatterns/);
+
+  write(path.join(dir, "vefkit.config.json"), JSON.stringify({ secrets: { allowPatterns: ["^NO_MATCH"] } }));
+  assert.equal((await run(scanCommand, dir, [".", "--config", "vefkit.config.json"])).code, 1);
+
+  const { repo, notes } = archive({ disabledRules: ["claude-permission-allow"] }, { ".claude/settings.local.json": settings });
+  assert.equal((await run(archiveCommand, repo, ["--dry-run"])).code, 0);
+  assert.ok(existsSync(path.join(notes, ".claude/settings.local.json")));
 });
 
 test("sample filter also applies to a custom rule without a capture group", () => {

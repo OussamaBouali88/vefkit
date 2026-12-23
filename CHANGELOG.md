@@ -234,6 +234,18 @@ release notes can credit its author.
 - `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly and on pushes to `main`; results appear under Security → Code scanning (#86). By @mehmetalikaner in #204.
 - Secret rule `huggingface-token`: `hf_` followed by 34 or more letters and
   digits (#47). By @ozgurdayanir in #212.
+- `vefkit scan` and `vefkit archive` check the `permissions.allow` entries in
+  `.claude/settings.local.json` and `.claude/settings.json`, treating each
+  approved command as its own scan unit. A command that embeds a credential is
+  reported by its key path (for example `permissions.allow[0]`) and a digest of
+  the matched value, with the value redacted; environment-variable and
+  placeholder references are skipped, `vefkit-allow` inside an entry accepts a
+  known false positive, and values already reported by another rule are not
+  repeated. The check honours `archive.exclude`, `secrets.disabledRules`
+  (`"claude-permission-allow"`) and `secrets.allowPatterns`, and the finding
+  appears in JSON (`entry`) and SARIF (`claude-permission-allow` rule). The
+  command itself is never printed and the settings files are only read (#171).
+  By @OussamaBouali88 in #172.
 
 ### Changed
 

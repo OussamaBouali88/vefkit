@@ -207,6 +207,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "groq-key",
     description: "Groq API key",
     regex: /\bgsk_[A-Za-z0-9]{52}\b/g,
+    previewPrefix: "gsk_",
     rotate: "https://console.groq.com/keys",
   },
   {

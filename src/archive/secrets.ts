@@ -92,6 +92,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     description: "GitLab access token",
     // Newer tokens end in "." plus 9 characters.
     regex: /\bglpat-(?:[A-Za-z0-9_-]{27,}\.[0-9a-z]{9}\b|[A-Za-z0-9_-]{20,})/g,
+    previewPrefix: "glpat-",
     rotate: "https://docs.gitlab.com/user/profile/personal_access_tokens/",
   },
   {
@@ -189,6 +190,7 @@ export const SECRET_RULES: readonly SecretRule[] = [
     id: "huggingface-token",
     description: "Hugging Face access token",
     regex: /\bhf_[A-Za-z0-9]{34,}\b/g,
+    previewPrefix: "hf_",
     rotate: "https://huggingface.co/settings/tokens",
   },
   {

@@ -43,6 +43,8 @@ function buildSamples(): Record<string, RuleSample> {
     "aws-access-key": whole("AKIA" + rep("Q7ZX2M4N", 16)),
     "aws-secret-key": { line: `aws_secret_access_key = "${awsSecret}"`, secret: awsSecret },
     "github-token": whole("ghp" + "_" + rep(MIXED, 36)),
+    "gitlab-token": whole("glpat-" + rep(MIXED + "_-", 32)),
+    "huggingface-token": whole("hf_" + rep(MIXED, 34)),
     "anthropic-key": whole("sk-" + "ant-" + "api03-" + rep(MIXED, 40)),
     "openai-key": whole("sk-" + "proj-" + rep(MIXED, 40)),
     "google-api-key": whole("AIza" + rep(MIXED, 35)),

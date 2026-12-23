@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
-import { GitError, pullRebase, stagedBytes } from "../src/archive/git.js";
+import { afterEach, test } from "node:test";
+import { main } from "../src/cli.js";
+import { scanCommand } from "../src/commands/scan.js";
+import { GitError, pullRebase, push, stagedBytes } from "../src/archive/git.js";
 import { runArchive } from "../src/archive/run.js";
-import { SECRET_RULES, scanText, type SecretRule } from "../src/archive/secrets.js";
+import { redactText, SECRET_RULES, scanText, setRedactionRules, type SecretRule, type SecretsConfig } from "../src/archive/secrets.js";
 import { ConfigError, findConfigFile, parseConfig, type ArchiveConfig } from "../src/config.js";
 import { archiveReport } from "../src/output.js";
 import { archiveSarif } from "../src/sarif.js";
 import { assertNoSecretInOutput } from "./helpers/no-secret-output.js";
+
+afterEach(() => setRedactionRules());
 
 // All fixtures are assembled from pieces at runtime so no token-shaped string
 // sits in this repository (see CONTRIBUTING.md).
@@ -178,4 +182,206 @@ test("config and git error messages never print a secret in a path or message", 
       }, rule.id);
     }
   }
+});
+
+// A custom rule's secret is built from pieces at runtime, like the built-in samples.
+const CUSTOM_SECRET = "Q7Z9-" + rep("K3M8P2V6", 24);
+const CUSTOM_RULE = { id: "acme-key", description: "ACME internal key", pattern: "Q7Z9-[A-Z0-9]{24}", flags: "" };
+
+function customSetup(): { root: string; repo: string; notes: string; configFile: string } {
+  const root = mkdtempSync(path.join(tmpdir(), "vefkit-custom-redaction-"));
+  const repo = path.join(root, "archive");
+  const notes = path.join(root, "notes");
+  mkdirSync(repo);
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+  mkdirSync(notes);
+  const configFile = path.join(repo, "vefkit.config.json");
+  writeFileSync(
+    configFile,
+    JSON.stringify({
+      archive: { sources: [{ from: notes, to: "notes" }] },
+      secrets: { rules: [CUSTOM_RULE] },
+    }),
+  );
+  return { root, repo, notes, configFile };
+}
+
+test("custom rules are masked in config and git errors", () => {
+  const { repo, notes, configFile } = customSetup();
+  assert.equal(parseConfig(JSON.parse(readFileSync(configFile, "utf8")), configFile).secrets?.rules.length, 1);
+
+  assert.throws(() => findConfigFile(notes, path.join(notes, CUSTOM_SECRET, "vefkit.config.json")), (err: unknown) => {
+    assert.ok(err instanceof ConfigError, String(err));
+    assertNoSecretInOutput([err.message], CUSTOM_SECRET);
+    return true;
+  });
+  // parseConfig reads secrets first so an error in the archive section is masked with them.
+  assert.throws(
+    () => parseConfig({ archive: { sources: [{ from: notes, to: `../${CUSTOM_SECRET}` }] }, secrets: { rules: [CUSTOM_RULE] } }, configFile),
+    (err: unknown) => {
+      assert.ok(err instanceof ConfigError, String(err));
+      assertNoSecretInOutput([err.message], CUSTOM_SECRET);
+      return true;
+    },
+  );
+  assert.throws(() => {
+    throw new ConfigError(`could not read ${path.join(repo, CUSTOM_SECRET)}`);
+  }, (err: unknown) => {
+    assert.ok(err instanceof ConfigError, String(err));
+    assertNoSecretInOutput([err.message], CUSTOM_SECRET);
+    return true;
+  });
+
+  execFileSync("git", ["remote", "add", "origin", path.join(repo, CUSTOM_SECRET)], { cwd: repo });
+  assert.throws(() => pullRebase(repo), (err: unknown) => {
+    assert.ok(err instanceof GitError, String(err));
+    assertNoSecretInOutput([err.message], CUSTOM_SECRET);
+    return true;
+  });
+  assert.throws(() => stagedBytes(repo, CUSTOM_SECRET), (err: unknown) => {
+    assert.ok(err instanceof GitError, String(err));
+    assertNoSecretInOutput([err.message], CUSTOM_SECRET);
+    return true;
+  });
+  assert.throws(() => {
+    throw new GitError(`git commit failed: fatal: pathspec '${CUSTOM_SECRET}' did not match any files`);
+  }, (err: unknown) => {
+    assert.ok(err instanceof GitError, String(err));
+    assertNoSecretInOutput([err.message], CUSTOM_SECRET);
+    return true;
+  });
+});
+
+test("a finding path with a secret in its name is masked in text, JSON and SARIF scan output", async () => {
+  const { notes, configFile } = customSetup();
+  const githubSecret = samples["github-token"]!.secret;
+  // scan checks file content; the name carrying a token appears in the finding path.
+  writeFileSync(path.join(notes, `${githubSecret}.md`), `token ${githubSecret}\n`);
+  mkdirSync(path.join(notes, `${CUSTOM_SECRET}.dir`));
+  writeFileSync(path.join(notes, `${CUSTOM_SECRET}.dir`, "a.md"), `key ${CUSTOM_SECRET}\n`);
+
+  for (const format of ["text", "json", "sarif"] as const) {
+    const lines: string[] = [];
+    const code = await scanCommand.run({
+      argv: [notes, "--no-baseline", "--config", configFile, "--format", format, "--verbose"],
+      cwd: notes,
+      log: (line) => lines.push(line),
+    });
+    assert.equal(code, 1, format);
+    const output = lines.join("\n");
+    assert.ok(output.includes("github-token") && output.includes("acme-key"), format);
+    assertNoSecretInOutput(lines, githubSecret, "ghp_");
+    assertNoSecretInOutput(lines, CUSTOM_SECRET);
+    // The path itself (not just the preview) is masked, in every format.
+    assert.ok(output.includes("********.md") && output.includes("********.dir"), format);
+  }
+});
+
+test("mirror removal lines mask a secret in the removed file name", () => {
+  const cases: [string, SecretsConfig | undefined][] = [
+    [samples["github-token"]!.secret, undefined],
+    [CUSTOM_SECRET, { disabledRules: [], rules: [CUSTOM_RULE] }],
+  ];
+  for (const [secret, secrets] of cases) {
+    const { repo, notes, configFile } = customSetup();
+    const archived = path.join(repo, "notes", `${secret}.md`);
+    mkdirSync(path.dirname(archived), { recursive: true });
+    writeFileSync(archived, "gone from the source\n");
+    execFileSync("git", ["add", "-A"], { cwd: repo });
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "seed"], { cwd: repo });
+
+    const config = parseConfig(JSON.parse(readFileSync(configFile, "utf8")), configFile).archive as ArchiveConfig;
+    const lines: string[] = [];
+    const result = runArchive(config, { dryRun: true, verbose: true, secrets }, (line) => lines.push(line));
+    assert.equal(result.status, "dry-run");
+    assert.ok(lines.some((line) => line.startsWith("    - ") && line.includes("********")), "removal line was masked");
+    assertNoSecretInOutput(lines, secret);
+  }
+});
+
+test("CLI usage, filesystem errors and VEFKIT_DEBUG stacks are masked", async () => {
+  const { notes } = customSetup();
+  const secret = samples["github-token"]!.secret;
+  const originalError = console.error;
+  const errors: string[] = [];
+  console.error = (...args: unknown[]) => errors.push(args.map(String).join(" "));
+  const debug = process.env.VEFKIT_DEBUG;
+  try {
+    assert.equal(await main([secret]), 2);
+    assertNoSecretInOutput(errors, secret);
+
+    errors.length = 0;
+    assert.equal(await main(["scan", `--${secret}`]), 2);
+    assertNoSecretInOutput(errors, secret);
+
+    // A path through a regular file raises ENOTDIR with the path in the message.
+    const regular = path.join(notes, `${secret}.md`);
+    writeFileSync(regular, "note\n");
+    errors.length = 0;
+    assert.equal(await main(["scan", path.join(regular, "child")]), 3);
+    assertNoSecretInOutput(errors, secret);
+
+    // A non-ConfigError stack printed with VEFKIT_DEBUG must be masked too.
+    const jsConfig = path.join(notes, "vefkit.config.mjs");
+    writeFileSync(jsConfig, `throw new Error(${JSON.stringify("boom " + secret)});\n`);
+    process.env.VEFKIT_DEBUG = "1";
+    errors.length = 0;
+    assert.equal(await main(["scan", "--config", jsConfig]), 3);
+    assert.ok(errors.some((line) => line.includes("********")), "the stack was masked");
+    assertNoSecretInOutput(errors, secret);
+  } finally {
+    console.error = originalError;
+    if (debug === undefined) delete process.env.VEFKIT_DEBUG;
+    else process.env.VEFKIT_DEBUG = debug;
+  }
+});
+
+test("git push output masks a secret in the remote path", () => {
+  const { root, repo, configFile } = customSetup();
+  const secret = CUSTOM_SECRET;
+  const bare = path.join(root, `${secret}.git`);
+  execFileSync("git", ["init", "-q", "--bare", bare]);
+  writeFileSync(path.join(repo, "a.md"), "note\n");
+  execFileSync("git", ["add", "-A"], { cwd: repo });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "seed"], { cwd: repo });
+  execFileSync("git", ["remote", "add", "origin", bare], { cwd: repo });
+  execFileSync("git", ["push", "-q", "-u", "origin", "main"], { cwd: repo, stdio: ["ignore", "pipe", "pipe"] });
+  assert.ok(parseConfig(JSON.parse(readFileSync(configFile, "utf8")), configFile).secrets);
+
+  const originalLog = console.log;
+  const originalError = console.error;
+  const printed: string[] = [];
+  console.log = (...args: unknown[]) => printed.push(args.map(String).join(" "));
+  console.error = (...args: unknown[]) => printed.push(args.map(String).join(" "));
+  try {
+    // A rejected push makes git print the remote path on stderr.
+    const hook = path.join(bare, "hooks", "pre-receive");
+    writeFileSync(hook, "#!/bin/sh\nexit 1\n");
+    chmodSync(hook, 0o755);
+    writeFileSync(path.join(repo, "a.md"), "changed\n");
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "change"], { cwd: repo });
+    assert.throws(() => push(repo), GitError);
+    assert.ok(printed.some((line) => line.includes("********")), "push stderr was printed and masked");
+    assertNoSecretInOutput(printed, secret);
+
+    printed.length = 0;
+    unlinkSync(hook);
+    execFileSync("git", ["push", "-q"], { cwd: repo, stdio: ["ignore", "pipe", "pipe"] });
+    // Make a new commit so the next push prints its progress and remote path.
+    writeFileSync(path.join(repo, "a.md"), "changed again\n");
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-am", "change"], { cwd: repo });
+    push(repo);
+    assert.ok(printed.length > 0, "push output was shown");
+    assertNoSecretInOutput(printed, secret);
+  } finally {
+    console.log = originalLog;
+    console.error = originalError;
+  }
+});
+
+test("redactText stays linear on long dotted text", () => {
+  // The unbounded scheme regex took ~1.5 s at 80k and ~25 s at 320k.
+  const start = performance.now();
+  redactText("a.a.".repeat(20000));
+  assert.ok(performance.now() - start < 500, "scheme repair must not backtrack quadratically");
 });

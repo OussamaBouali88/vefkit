@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ArchiveResult } from "./archive/run.js";
-import type { SecretFinding, SecretRule } from "./archive/secrets.js";
+import { redactText, type SecretFinding, type SecretRule } from "./archive/secrets.js";
 import type { ScanResult } from "./commands/scan.js";
 import type { LintReport } from "./lint/report.js";
 import type { LintRule } from "./lint/types.js";
@@ -98,9 +98,11 @@ function secretRules(rules: readonly SecretRule[]): SarifRule[] {
   }));
 }
 
-function secretResult(file: string, finding: SecretFinding): SarifResult {
+function secretResult(file: string, finding: SecretFinding, rules: readonly SecretRule[]): SarifResult {
   const inEntry = Boolean(finding.entry);
   const inName = !inEntry && finding.line < 1;
+  // Mask before percent-encoding the URI: encoding would hide a token from a rule.
+  const safeFile = redactText(file, rules);
   return {
     ruleId: finding.rule,
     level: "error",
@@ -114,13 +116,13 @@ function secretResult(file: string, finding: SecretFinding): SarifResult {
     locations: [
       {
         physicalLocation: {
-          artifactLocation: artifactUri(file),
+          artifactLocation: artifactUri(safeFile),
           // a finding in a name or key path has no line; SARIF lines start at 1
           ...(finding.line > 0 ? { region: { startLine: finding.line } } : {}),
         },
       },
     ],
-    partialFingerprints: { "vefkitSecret/v1": fingerprint(finding.rule, file, finding.line, finding.entry) },
+    partialFingerprints: { "vefkitSecret/v1": fingerprint(finding.rule, safeFile, finding.line, finding.entry) },
   };
 }
 
@@ -128,7 +130,7 @@ function secretResult(file: string, finding: SecretFinding): SarifResult {
 export function scanSarif(result: ScanResult, rules: readonly SecretRule[]): string {
   return log(
     secretRules(rules),
-    result.secrets.flatMap((file) => file.findings.map((finding) => secretResult(file.file, finding))),
+    result.secrets.flatMap((file) => file.findings.map((finding) => secretResult(file.file, finding, rules))),
   );
 }
 
@@ -136,7 +138,7 @@ export function scanSarif(result: ScanResult, rules: readonly SecretRule[]): str
 export function archiveSarif(result: ArchiveResult, rules: readonly SecretRule[]): string {
   return log(
     secretRules(rules),
-    result.secrets.flatMap((file) => file.findings.map((finding) => secretResult(file.rel, finding))),
+    result.secrets.flatMap((file) => file.findings.map((finding) => secretResult(file.rel, finding, rules))),
   );
 }
 

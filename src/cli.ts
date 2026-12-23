@@ -2,6 +2,7 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { GitError } from "./archive/git.js";
+import { redactText, setRedactionRules } from "./archive/secrets.js";
 import { closest } from "./closest.js";
 import { commands } from "./commands/index.js";
 import { ConfigError } from "./config.js";
@@ -24,6 +25,7 @@ function help(): string {
 }
 
 export async function main(argv: string[]): Promise<number> {
+  setRedactionRules();
   const [name, ...rest] = argv;
   if (!name || name === "-h" || name === "--help" || name === "help") {
     console.log(help());
@@ -40,7 +42,7 @@ export async function main(argv: string[]): Promise<number> {
       commands.map((c) => c.name),
     );
     const hint = suggestion ? `\nDid you mean "${suggestion}"?` : "";
-    console.error(`vefkit: unknown command "${name}"${hint}\n\n${help()}`);
+    console.error(redactText(`vefkit: unknown command "${name}"${hint}\n\n${help()}`));
     return 2;
   }
   try {
@@ -48,9 +50,9 @@ export async function main(argv: string[]): Promise<number> {
   } catch (err) {
     const e = err as Error & { code?: string };
     const usage = e instanceof ConfigError || e.code?.startsWith("ERR_PARSE_ARGS");
-    console.error(`vefkit ${name}: ${e.message}`);
-    if (e.code?.startsWith("ERR_PARSE_ARGS")) console.error(`\n${command.usage}`);
-    if (!usage && !(e instanceof GitError) && process.env.VEFKIT_DEBUG) console.error(e.stack);
+    console.error(redactText(`vefkit ${name}: ${String(e.message)}`));
+    if (e.code?.startsWith("ERR_PARSE_ARGS")) console.error(redactText(`\n${command.usage}`));
+    if (!usage && !(e instanceof GitError) && process.env.VEFKIT_DEBUG) console.error(redactText(String(e.stack)));
     return usage ? 2 : 3;
   }
 }

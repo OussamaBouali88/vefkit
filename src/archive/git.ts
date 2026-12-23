@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { redactText } from "./secrets.js";
@@ -218,9 +218,12 @@ function explainPushFailure(repo: string): string {
 }
 
 export function push(repo: string): void {
-  try {
-    execFileSync("git", ["push"], { cwd: repo, stdio: "inherit" });
-  } catch {
-    throw new GitError(explainPushFailure(repo));
-  }
+  // Git prints the remote path on stdout and stderr; inherit would echo a
+  // secret in that path straight to the terminal.
+  const result = spawnSync("git", ["push"], { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const stdout = redactText((result.stdout ?? "").trim());
+  const stderr = redactText((result.stderr ?? "").trim());
+  if (stdout) console.log(stdout);
+  if (stderr) console.error(stderr);
+  if (result.status !== 0) throw new GitError(explainPushFailure(repo));
 }

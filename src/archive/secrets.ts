@@ -297,14 +297,25 @@ function redact(secret: string, rule: SecretRule): string {
   return `${prefix}${"*".repeat(8)} (${secret.length} chars)`;
 }
 
+/** Redaction rules used by `redactText` when a caller does not pass its own. */
+let activeRedactionRules: readonly SecretRule[] = SECRET_RULES;
+
+/** Sets the rules used to mask config, git and CLI output for the current run. */
+export function setRedactionRules(rules?: readonly SecretRule[]): void {
+  activeRedactionRules = rules?.length ? rules : SECRET_RULES;
+}
+
 /**
  * Masks every secret-looking substring in arbitrary text before it is printed:
- * config errors and git output can echo a path or a message that holds a token.
+ * config errors, git output and report paths can echo a token from a file name
+ * or a message. Custom rules from the config are included in `rules`.
  */
-export function redactText(text: string, rules: readonly SecretRule[] = SECRET_RULES): string {
+export function redactText(text: string, rules: readonly SecretRule[] = activeRedactionRules): string {
   // path.join and path.resolve collapse "://" to ":/" in file paths, so a
   // webhook URL in a path is detected only after restoring the scheme slashes.
-  const repaired = text.replace(/\b([a-z][a-z0-9+.-]*):\/([^/])/gi, "$1://$2");
+  // Bound the scheme: an unbounded `[a-z0-9+.-]*` backtracks from every start
+  // on long dotted text ("a.a.a…"), which takes quadratic time.
+  const repaired = text.replace(/\b([a-z][a-z0-9+.-]{0,31}):\/([^/])/gi, "$1://$2");
   const secrets = new Set<string>();
   for (const source of [text, repaired]) {
     for (const line of source.split(/\r\n|\r|\n/)) {

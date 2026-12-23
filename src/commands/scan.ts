@@ -16,6 +16,8 @@ import {
   allowPatterns,
   buildSecretRules,
   disabledRulesNotice,
+  redactText,
+  setRedactionRules,
   suppressedNotice,
   scanFile as scanBytes,
   SECRET_RULES,
@@ -459,6 +461,8 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     const secrets = loaded?.secrets;
     const weakened = disabledRulesNotice(secrets);
     const rules = buildSecretRules(secrets);
+    setRedactionRules(rules);
+    const mask = (s: string) => redactText(s, rules);
     const unsupported: { where: string; pattern: string }[] = [];
     const notices: { where: string; reason: string }[] = [];
     const roots = positionals.length ? positionals : ["."];
@@ -492,7 +496,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
         entries = mergeBaseline(readBaseline(baselinePath), entries, roots, scanned.skipped, cwd);
       }
       writeBaseline(baselinePath, entries);
-      log(`Wrote ${entries.length} ${entries.length === 1 ? "entry" : "entries"} to ${printablePath(baselineShown)}. It hides these findings until the secret changes or is removed: rotate them.`);
+      log(`Wrote ${entries.length} ${entries.length === 1 ? "entry" : "entries"} to ${printablePath(mask(baselineShown))}. It hides these findings until the secret changes or is removed: rotate them.`);
       if (scanned.unscanned.length) log(`! ${plural(scanned.unscanned.length, "path")} not checked, so not in the baseline.`);
       return 0;
     }
@@ -510,7 +514,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       log(
         toJson(
           applied
-            ? { ...report, baseline: { file: portable(baselineShown), suppressed: applied.suppressed, resolved: applied.resolved.map((e) => ({ rule: e.rule, file: e.path })) } }
+            ? { ...report, baseline: { file: portable(mask(baselineShown)), suppressed: applied.suppressed, resolved: applied.resolved.map((e) => ({ rule: e.rule, file: mask(e.path) })) } }
             : report,
         ),
       );
@@ -524,7 +528,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       log(`✗ Secret scan: ${plural(total, "finding")} in ${plural(result.secrets.length, "file")}. ${counts}.`);
       const seenRotate = new Set<string>();
       for (const file of result.secrets) {
-        log(`  ${printablePath(file.file)}`);
+        log(`  ${printablePath(mask(file.file))}`);
         for (const f of file.findings) {
           log(
             f.entry
@@ -552,27 +556,27 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
     // A .gitignore we could not apply is a blind spot, so say so without
     // --verbose and without changing the summary line above.
     for (const { where, reason } of notices) {
-      log(`! ${printablePath(where)} was not applied (${reason}); its patterns were ignored.`);
+      log(`! ${printablePath(mask(where))} was not applied (${mask(reason)}); its patterns were ignored.`);
     }
     if (applied) {
-      log(`  ${plural(applied.suppressed, "finding")} suppressed by baseline ${printablePath(baselineShown)}.`);
+      log(`  ${plural(applied.suppressed, "finding")} suppressed by baseline ${printablePath(mask(baselineShown))}.`);
       if (applied.resolved.length) {
         log(`  Resolved, no longer found (${applied.resolved.length}):`);
-        for (const e of applied.resolved) log(`    ${printablePath(e.path)}  [${e.rule}]`);
+        for (const e of applied.resolved) log(`    ${printablePath(mask(e.path))}  [${e.rule}]`);
         log("  Run vefkit scan --write-baseline to rewrite the baseline without them.");
       }
     }
     if (result.unscanned.length) {
       log(`  Not checked for secrets (listed by name):`);
-      for (const file of result.unscanned) log(`    ${printablePath(file.file)}  (${file.reason})`);
+      for (const file of result.unscanned) log(`    ${printablePath(mask(file.file))}  (${mask(file.reason)})`);
     }
     if (result.skipped.length) {
       log(formatSkippedSummary(result.skipped));
-      if (values.verbose) for (const entry of result.skipped) log(`    - ${printablePath(entry.rel)}  (${entry.reason})`);
+      if (values.verbose) for (const entry of result.skipped) log(`    - ${printablePath(mask(entry.rel))}  (${mask(entry.reason)})`);
     }
     if (values.verbose && unsupported.length) {
       log("  .gitignore patterns not applied (unsupported by vefkit):");
-      for (const { where, pattern } of unsupported) log(`    - ${printablePath(where)}: ${printable(pattern)}`);
+      for (const { where, pattern } of unsupported) log(`    - ${printablePath(mask(where))}: ${printable(mask(pattern))}`);
     }
     if (result.secrets.length) {
       log("");

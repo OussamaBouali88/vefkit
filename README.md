@@ -544,10 +544,11 @@ headers, passwords inside URLs, hard-coded secret assignments and custom rules â
 have no public prefix, so their preview is only `******** (N chars)`.
 
 A finding never shows any other part of a secret: no head, tail or middle of
-the value; no unmasked secret in a file or folder name; and no secret echoed by
-a config or git error (those messages are masked before they are printed). This
-applies to text, JSON and SARIF output, in normal, `--verbose` and `--dry-run`
-runs alike.
+the value; no unmasked secret in a file or folder name (including finding paths
+and mirror-removal lines); and no secret echoed by a config, git or CLI error,
+including `git push` output (those messages are masked before they are printed
+with built-in and configured custom rules). This applies to text, JSON and SARIF
+output, in normal, `--verbose` and `--dry-run` runs alike.
 
 Detected: private key blocks, AWS access keys, AWS secret access keys, GitHub tokens, Anthropic and
 OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, npm

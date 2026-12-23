@@ -227,10 +227,10 @@ release notes can credit its author.
   were let through, and both JSON documents carry it as `suppressed`
   (#70). By @mehmetalikaner in #207.
 - `archive` reads Codex sessions: `sessionFormat: "codex"` turns each `rollout-*.jsonl` into a Markdown page (prompts, replies, one line per tool call), and the `codex` preset archives `$CODEX_HOME/sessions` (default `~/.codex/sessions`). Unknown or broken lines are skipped, `.jsonl.zst` files are skipped and counted (#196). By @mehmetalikaner in #209.
-- `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly and on pushes to `main`; results appear under Security → Code scanning (#86). By @mehmetalikaner in #204.
 - Secret scan now detects GitLab access tokens (`gitlab-token`): personal,
   project, group and impersonation tokens (#48).
   By @ozgurdayanir in #184.
+- `.github/workflows/scorecard.yml` runs OpenSSF Scorecard weekly and on pushes to `main`; results appear under Security → Code scanning (#86). By @mehmetalikaner in #204.
 
 ### Changed
 

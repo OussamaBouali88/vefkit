@@ -532,11 +532,11 @@ holds a secret blocks the run and is shown masked:
     - if it is a false positive, put "vefkit-allow" on that line or "vefkit-allow-next-line" on the line above.
 ```
 
-Detected: private key blocks, AWS access keys, AWS secret access keys, GitHub tokens, GitLab access tokens, Anthropic and
+Detected: private key blocks, AWS access keys, AWS secret access keys, GitHub tokens, Anthropic and
 OpenAI keys, Google API keys, Slack tokens and webhooks, Discord webhook URLs, Stripe live keys, npm
 tokens, Twilio API key SIDs, Telegram bot tokens, OpenRouter keys, Replicate tokens, SendGrid keys, JWTs, passwords inside
 URLs, passwords in `curl -u user:password` commands, `Authorization: Bearer`
-headers, and hard-coded
+headers, GitLab access tokens, and hard-coded
 `api_key = "…"` style assignments. Obvious placeholders (`your_api_key`,
 `<token>`, `xxxx…`) are ignored, and so are vendor sample keys such as
 `AKIAIOSFODNN7EXAMPLE` (see [Allow patterns](#allow-patterns-and-the-sample-filter)). So are values of such assignments that point

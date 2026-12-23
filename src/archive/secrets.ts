@@ -231,13 +231,24 @@ const PLACEHOLDER =
 const SAMPLE_TOKEN = /EXAMPLE|PLACEHOLDER|YOUR[_-]|x{8}|X{8}/;
 
 /** Longest part of a value that an `allowPatterns` regex sees. It bounds the work; it does not make a nested quantifier such as `(a+)+$` safe. */
-const ALLOW_INPUT_LIMIT = 512;
+export const ALLOW_INPUT_LIMIT = 512;
+
+/** Compiled `secrets.allowPatterns`, shared with the Claude settings check. */
+export function allowPatterns(config?: SecretsConfig): readonly RegExp[] {
+  return (config?.allowPatterns ?? []).map((pattern) => new RegExp(pattern));
+}
+
+/** True when `secrets.allowPatterns` accepts the value, bounded like every other rule. */
+export function matchesAllowPatterns(value: string, allow: readonly RegExp[] | undefined): boolean {
+  if (!allow?.length) return false;
+  const head = value.slice(0, ALLOW_INPUT_LIMIT);
+  return allow.some((pattern) => pattern.test(head));
+}
 
 /** True when the value is a documented sample or matches one of the rule's `allowPatterns`. */
 function isSuppressed(rule: SecretRule, value: string): boolean {
   if (rule.group === undefined && rule.id !== "private-key" && SAMPLE_TOKEN.test(value)) return true;
-  const head = value.slice(0, ALLOW_INPUT_LIMIT);
-  return rule.allow?.some((pattern) => pattern.test(head)) ?? false;
+  return matchesAllowPatterns(value, rule.allow);
 }
 
 function looksLikePlaceholder(value: string): boolean {
@@ -520,7 +531,7 @@ export interface SecretsConfig {
 /** The rules a run scans with: the built-in ones that are not disabled, then the custom ones. */
 export function buildSecretRules(config?: SecretsConfig): readonly SecretRule[] {
   if (!config || (config.disabledRules.length === 0 && config.rules.length === 0 && !config.allowPatterns?.length)) return SECRET_RULES;
-  const allow = (config.allowPatterns ?? []).map((pattern) => new RegExp(pattern));
+  const allow = allowPatterns(config);
   const withAllow = <T extends SecretRule>(rule: T): T => (allow.length ? { ...rule, allow } : rule);
   return [
     ...SECRET_RULES.filter((rule) => !config.disabledRules.includes(rule.id)).map(withAllow),

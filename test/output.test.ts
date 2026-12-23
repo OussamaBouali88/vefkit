@@ -210,3 +210,19 @@ test("archive reports coverage counts in JSON and keeps rewrite warnings in quie
   assert.match(lines[0]!, /^! Earlier messages changed or disappeared in 1 OpenCode session/);
   assert.equal(lines[1], "    ! chat/one.session.md");
 });
+
+test("a permissions.allow finding carries its entry key path in JSON", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-output-entry-"));
+  const token = "Zq8Kp3Wx9Lm2Vb7Nc4Td5Yh6";
+  write(
+    path.join(dir, ".claude/settings.local.json"),
+    JSON.stringify({ permissions: { allow: [`Bash(curl -H "Authorization: Basic ${token}" https://example.invalid)`] } }),
+  );
+  const { code, doc } = await json(scanCommand, dir, []);
+  assert.equal(code, 1);
+  assert.equal(doc.secrets.length, 1);
+  assert.equal(doc.secrets[0].line, 0);
+  assert.equal(doc.secrets[0].rule, "claude-permission-allow");
+  assert.equal(doc.secrets[0].entry, "permissions.allow[0]");
+  assert.ok(!JSON.stringify(doc).includes(token));
+});

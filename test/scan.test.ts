@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -659,6 +659,39 @@ test("vefkit-allow inside a permissions.allow entry accepts a known false positi
   const dir = fixture();
   writeClaudeSettings(dir, [`${CLAUDE_FIXTURE} # vefkit-allow`]);
   assert.equal((await run(dir)).code, 0);
+});
+
+test("a Bearer token already reported by bearer-token is not reported twice", async () => {
+  const dir = fixture();
+  const token = "Zq8Kp3Wx9Lm2Vb7Nc4Td5Yh6";
+  writeClaudeSettings(dir, [`Bash(curl -H "Authorization: Bearer ${token}" https://example.invalid)`]);
+
+  const { code, lines } = await run(dir);
+  const out = lines.join("\n");
+  assert.equal(code, 1);
+  assert.equal(lines.filter((l) => /\[[a-z-]+\]/.test(l)).length, 1, "exactly one finding");
+  assert.match(out, /\[bearer-token\]/);
+  assert.ok(!out.includes("[claude-permission-allow]"), "the entry check does not repeat the line finding");
+  assert.ok(!out.includes(token), "the credential is never printed");
+});
+
+test("permissions.allow findings carry a digest so --write-baseline hides only that credential", async () => {
+  const dir = fixture();
+  const first = "Zq8Kp3Wx9Lm2Vb7Nc4Td5Yh6";
+  const second = "M4nP7qR2sT9vW3xZ6bC1dF8g";
+  const command = (token: string) => `Bash(curl -H "Authorization: Basic ${token}" https://example.invalid)`;
+  writeClaudeSettings(dir, [command(first)]);
+
+  assert.equal((await run(dir, ["--write-baseline"])).code, 0);
+  const baseline = JSON.parse(readFileSync(path.join(dir, ".vefkit-baseline.json"), "utf8")) as { findings: unknown[] };
+  assert.equal(baseline.findings.length, 1);
+  assert.equal((await run(dir)).code, 0, "the baselined credential is hidden");
+
+  writeClaudeSettings(dir, [command(second)]);
+  const changed = await run(dir);
+  assert.equal(changed.code, 1, "a different credential in the same entry is new");
+  assert.match(changed.lines.join("\n"), /permissions\.allow\[0\]: .*\[claude-permission-allow\]/);
+  assert.ok(!changed.lines.join("\n").includes(second));
 });
 
 test("an explicit -e wins, but --as-archive and --gitignore do not hide the check", async () => {

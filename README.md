@@ -573,7 +573,11 @@ Claude Code saves "Don't ask again" approvals as command strings in
 checks each `permissions.allow` entry on its own: a command that embeds a
 credential is reported by its key path (for example `permissions.allow[0]`),
 with the credential redacted. The approved command is never printed and the
-settings files are only read, never rewritten.
+settings files are only read, never rewritten. Only settings files the plan
+would copy are checked (an `archive.exclude` rule keeps them out), a value
+already reported by another rule is not reported twice, and the check honours
+`secrets.disabledRules` (`"claude-permission-allow"`) and
+`secrets.allowPatterns`.
 
 When you cannot edit the file (generated exports, vendor docs full of example
 tokens), list it in `archive.allowSecrets`, with the same pattern syntax as
@@ -718,8 +722,11 @@ something is found, so it works in scripts.
 `vefkit scan` checks `permissions.allow` in the same two Claude settings files
 as its own set of scan units. A finding names the entry key path
 (`permissions.allow[0]`) instead of printing the approved command or its
-credential, and the files are never rewritten. An explicit `-e .claude/` opts
-out; `--as-archive` and `--gitignore` do not hide the check.
+credential, and the files are never rewritten. Each finding carries a digest
+of the matched value, so `scan --write-baseline` hides only that credential;
+`--config` applies `secrets.disabledRules` (`"claude-permission-allow"`) and
+`secrets.allowPatterns` to this check too. An explicit `-e .claude/` opts out;
+`--as-archive` and `--gitignore` do not hide the check.
 
 `--gitignore` is off by default: a file git would ignore can still hold a live
 secret, so the default looks at it. With the flag, each scanned folder's root
@@ -1089,7 +1096,8 @@ vefkit archive --dry-run --format json | jq '.status'
   under `coverage.skipped` and are excluded from `sources[].excluded`.
 - `secrets` lists every finding. `file` is the source file to fix and
   `archivePath` is where it would land in the archive. `line` is 1-based, and
-  `0` when the secret is in a file or folder name (the name is masked).
+  `0` when the secret is in a file or folder name (the name is masked) or in a
+  `permissions.allow` entry; in the latter case `entry` names the key path.
 - `allowed` lists the files that skipped the scan through `archive.allowSecrets`.
 - `unscanned` lists files archived without a readable scan, with the reason.
 - `commit` is `{ "hash": "…", "message": "…" }` after a commit and `null`

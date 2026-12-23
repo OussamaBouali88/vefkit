@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { scanClaudePermissions } from "../archive/claude-settings.js";
+import { CLAUDE_PERMISSION_RULE_ID, scanClaudePermissions } from "../archive/claude-settings.js";
 import {
   createExcludeMatcher,
   DEFAULT_EXCLUDES,
@@ -13,11 +13,13 @@ import {
 } from "../archive/exclude.js";
 import { formatSkippedSummary } from "../archive/run.js";
 import {
+  allowPatterns,
   buildSecretRules,
   disabledRulesNotice,
   suppressedNotice,
   scanFile as scanBytes,
   SECRET_RULES,
+  type SecretsConfig,
   type SecretFinding,
   type SecretRule,
 } from "../archive/secrets.js";
@@ -165,6 +167,8 @@ export function scanPaths(
   rules: readonly SecretRule[] = SECRET_RULES,
   /** levels of base64 to decode (`archive.decodeDepth`) */
   decodeDepth?: number,
+  /** `secrets` config, applied to the dedicated Claude permissions check too */
+  secrets?: SecretsConfig,
 ): ScanResult {
   const baseMatcher = createExcludeMatcher(exclude, asArchive ? DEFAULT_EXCLUDES : NOISE_EXCLUDES);
   const credentialMatcher = createExcludeMatcher(CREDENTIAL_NAME_PATTERNS, []);
@@ -325,17 +329,30 @@ export function scanPaths(
       // unit and is reported by key path. An explicit -e still wins, but a
       // .gitignore line or --as-archive must not hide the check.
       const settingsMatcher = createExcludeMatcher(exclude, []);
-      for (const group of scanClaudePermissions(abs)) {
-        if (settingsMatcher.match(group.file, false) || settingsMatcher.match(".claude", true)) continue;
-        const file = display(path.join(abs, group.file));
-        let existing = result.secrets.find((s) => s.file === file);
-        for (const finding of group.findings) {
-          if (existing?.findings.some((f) => f.rule === finding.rule && f.entry === finding.entry)) continue;
-          if (!existing) {
-            existing = { file, findings: [] };
-            result.secrets.push(existing);
+      if (!secrets?.disabledRules.includes(CLAUDE_PERMISSION_RULE_ID)) {
+        const scannedSettings = scanClaudePermissions(abs, {
+          allow: allowPatterns(secrets),
+          seenDigests: (rel) =>
+            new Set(
+              result.secrets
+                .find((s) => s.file === display(path.join(abs, rel)))
+                ?.findings.map((f) => f.digest)
+                .filter((d): d is string => Boolean(d)) ?? [],
+            ),
+        });
+        result.suppressed += scannedSettings.suppressed;
+        for (const group of scannedSettings.groups) {
+          if (settingsMatcher.match(group.file, false) || settingsMatcher.match(".claude", true)) continue;
+          const file = display(path.join(abs, group.file));
+          let existing = result.secrets.find((s) => s.file === file);
+          for (const finding of group.findings) {
+            if (existing?.findings.some((f) => f.rule === finding.rule && f.entry === finding.entry)) continue;
+            if (!existing) {
+              existing = { file, findings: [] };
+              result.secrets.push(existing);
+            }
+            existing.findings.push(finding);
           }
-          existing.findings.push(finding);
         }
       }
     } else if (!stat.isFile()) {
@@ -466,6 +483,7 @@ Exit codes: 0 clean, 1 secrets found, 2 usage error.`,
       },
       rules,
       loaded?.archive?.decodeDepth,
+      secrets,
     );
     if (writing) {
       let entries = baselineEntries(scanned.secrets);

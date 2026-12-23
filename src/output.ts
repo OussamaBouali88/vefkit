@@ -29,10 +29,19 @@ export interface SecretRow {
   description: string;
   /** redacted, safe to log */
   preview: string;
+  /** key path for a finding in a structured config (e.g. `permissions.allow[0]`) */
+  entry?: string;
 }
 
 function rows(file: string, findings: readonly SecretFinding[]): SecretRow[] {
-  return findings.map((f) => ({ file: portable(file), line: f.line, rule: f.rule, description: f.description, preview: f.preview }));
+  return findings.map((f) => ({
+    file: portable(file),
+    line: f.line,
+    rule: f.rule,
+    description: f.description,
+    preview: f.preview,
+    ...(f.entry ? { entry: f.entry } : {}),
+  }));
 }
 
 /** The `vefkit archive --format json` document, built from the same result the text report prints. */

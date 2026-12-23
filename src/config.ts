@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { CLAUDE_PERMISSION_RULE_ID } from "./archive/claude-settings.js";
 import { findProtectedReinclude, isProtectedPath, parseSize } from "./archive/exclude.js";
 import { DEFAULT_DECODE_DEPTH, MAX_DECODE_DEPTH } from "./archive/base64.js";
 import { SECRET_RULES, type SecretsConfig } from "./archive/secrets.js";
@@ -324,7 +325,7 @@ const SECRET_RULE_KEYS = ["id", "description", "pattern", "flags"];
 export function parseSecretsConfig(raw: unknown): SecretsConfig {
   if (!isRecord(raw)) throw new ConfigError(`"secrets" must be an object`);
   rejectUnknownKeys(raw, SECRETS_KEYS, "secrets");
-  const builtIn = SECRET_RULES.map((rule) => rule.id);
+  const builtIn = [...SECRET_RULES.map((rule) => rule.id), CLAUDE_PERMISSION_RULE_ID];
 
   const disabledRules: string[] = [];
   if (raw.disabledRules !== undefined) {

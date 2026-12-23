@@ -151,6 +151,24 @@ test("artifactUri encodes segments and turns an absolute path into a file URI", 
   assert.equal(absolute.uriBaseId, undefined);
 });
 
+test("scan --format sarif lists the claude-permission-allow rule when it reports a finding", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "vefkit-sarif-entry-"));
+  const token = "Zq8Kp3Wx9Lm2Vb7Nc4Td5Yh6";
+  write(
+    path.join(dir, ".claude/settings.local.json"),
+    JSON.stringify({ permissions: { allow: [`Bash(curl -H "Authorization: Basic ${token}" https://example.invalid)`] } }),
+  );
+  const { code, doc, raw } = await sarif(scanCommand, dir, []);
+  assert.equal(code, 1);
+  assert.deepEqual(validateSchema(doc, schema), []);
+  const rules = doc.runs[0]!.tool.driver.rules;
+  assert.deepEqual(rules.map((r) => r.id), [...SECRET_RULES.map((r) => r.id), "claude-permission-allow"]);
+  const result = doc.runs[0]!.results[0]!;
+  assert.equal(result.ruleId, "claude-permission-allow");
+  assert.equal(rules[result.ruleIndex]!.id, "claude-permission-allow");
+  assert.ok(!raw.includes(token));
+});
+
 test("the README shows a workflow that uploads the SARIF file", () => {
   const readme = readFileSync("README.md", "utf8");
   assert.match(readme, /--format sarif > vefkit\.sarif/);

@@ -1212,7 +1212,7 @@ test("an approved command with an inline credential blocks the archive by key pa
     path.join(sessions, ".claude", "settings.local.json"),
     JSON.stringify({
       permissions: {
-        allow: ['Bash(curl -H "Authorization: Bearer EXAMPLEEXAMPLEEXAMPLE" https://example.invalid)'],
+        allow: ['Bash(curl -H "Authorization: Basic EXAMPLEEXAMPLEEXAMPLE" https://example.invalid)'],
       },
     }),
   );
@@ -1224,7 +1224,41 @@ test("an approved command with an inline credential blocks the archive by key pa
   assert.match(out, /permissions\.allow\[0\]: .*\[claude-permission-allow\]/);
   assert.ok(out.includes("claude-sessions/.claude/settings.local.json"));
   assert.ok(!out.includes("EXAMPLEEXAMPLEEXAMPLE"), "the credential is never printed");
-  assert.ok(!out.includes("Authorization: Bearer"), "the approved command is never printed");
+  assert.ok(!out.includes("Authorization: Basic"), "the approved command is never printed");
+});
+
+test("a Bearer token already reported by bearer-token is not reported twice in an archive", () => {
+  const token = "Zq8Kp3Wx9Lm2Vb7Nc4Td5Yh6";
+  write(
+    path.join(sessions, ".claude", "settings.local.json"),
+    JSON.stringify({
+      permissions: { allow: [`Bash(curl -H "Authorization: Bearer ${token}" https://example.invalid)`] },
+    }),
+  );
+
+  lines = [];
+  const result = runArchive(config, { dryRun: true }, log);
+  assert.equal(result.status, "blocked");
+  assert.equal(result.secrets.reduce((n, f) => n + f.findings.length, 0), 1, "exactly one finding");
+  assert.deepEqual(result.secrets[0]!.findings.map((f) => f.rule), ["bearer-token"]);
+});
+
+test("an excluded Claude settings file does not block the archive", () => {
+  write(
+    path.join(sessions, ".claude", "settings.local.json"),
+    JSON.stringify({
+      permissions: {
+        allow: ['Bash(curl -H "Authorization: Basic EXAMPLEEXAMPLEEXAMPLE" https://example.invalid)'],
+      },
+    }),
+  );
+
+  const excluded = parseArchiveConfig(
+    { repo, sources: config.sources.map((s) => ({ from: s.from, to: s.to, area: s.area })), exclude: [".claude/**"], maxFileSize: "1kb" },
+    root,
+  );
+  lines = [];
+  assert.equal(runArchive(excluded, { dryRun: true }, log).status, "dry-run");
 });
 
 test("a clean Claude settings file does not block the archive", () => {

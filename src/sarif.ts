@@ -7,6 +7,7 @@ import type { ScanResult } from "./commands/scan.js";
 import type { LintReport } from "./lint/report.js";
 import type { LintRule } from "./lint/types.js";
 import { version } from "./version.js";
+import { CLAUDE_PERMISSION_DESCRIPTION, CLAUDE_PERMISSION_RULE_ID } from "./archive/claude-settings.js";
 
 /**
  * SARIF 2.1.0 output, the format GitHub code scanning and most CI dashboards
@@ -57,7 +58,16 @@ export function fingerprint(rule: string, file: string, line: number): string {
 }
 
 function log(rules: SarifRule[], results: SarifResult[]): string {
-  const index = new Map(rules.map((rule, i) => [rule.id, i]));
+  const all = [...rules];
+  const index = new Map(all.map((rule, i) => [rule.id, i]));
+  if (results.some((r) => r.ruleId === CLAUDE_PERMISSION_RULE_ID) && !index.has(CLAUDE_PERMISSION_RULE_ID)) {
+    index.set(CLAUDE_PERMISSION_RULE_ID, all.length);
+    all.push({
+      id: CLAUDE_PERMISSION_RULE_ID,
+      shortDescription: { text: CLAUDE_PERMISSION_DESCRIPTION },
+      defaultConfiguration: { level: "error" },
+    });
+  }
   for (const result of results) {
     const at = index.get(result.ruleId);
     if (at !== undefined) result.ruleIndex = at;
@@ -68,7 +78,7 @@ function log(rules: SarifRule[], results: SarifResult[]): string {
       version: "2.1.0",
       runs: [
         {
-          tool: { driver: { name: "vefkit", informationUri: INFORMATION_URI, version: version(), rules } },
+          tool: { driver: { name: "vefkit", informationUri: INFORMATION_URI, version: version(), rules: all } },
           results,
         },
       ],

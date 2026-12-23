@@ -2,11 +2,11 @@ import { existsSync, lstatSync } from "node:fs";
 import path from "node:path";
 import { ConfigError, type ArchiveConfig, type ArchiveSource } from "../config.js";
 import { ArchiveIndex, INDEX, reportIndex } from "./catalog.js";
-import { scanClaudePermissions } from "./claude-settings.js";
+import { CLAUDE_PERMISSION_RULE_ID, scanClaudePermissions } from "./claude-settings.js";
 import * as git from "./git.js";
 import { printablePath } from "../printable.js";
 import { acquireLock } from "./lock.js";
-import { buildSecretRules, disabledRulesNotice, scanFile, suppressedNotice, type SecretsConfig } from "./secrets.js";
+import { allowPatterns, buildSecretRules, disabledRulesNotice, scanFile, suppressedNotice, type SecretsConfig } from "./secrets.js";
 import { sessionNames } from "./session-page.js";
 import {
   applyPlan,
@@ -356,16 +356,32 @@ function archiveRepo(
   // dedicated check also catches approved commands that embed a credential
   // those rules do not recognise. Each permissions.allow entry is its own unit
   // and is reported by key path, never by printing the command or credential.
-  for (const plan of plans) {
-    if (plan.missing) continue;
-    for (const group of scanClaudePermissions(plan.source.from)) {
-      const rel = path.join(plan.source.to, group.file);
-      if (isAllowed(rel)) continue;
-      result.secrets.push({
-        rel,
-        file: path.join(plan.source.from, group.file),
-        findings: group.findings,
+  if (!options.secrets?.disabledRules.includes(CLAUDE_PERMISSION_RULE_ID)) {
+    for (const plan of plans) {
+      if (plan.missing) continue;
+      // Only the settings files this plan would copy can block the commit: a
+      // file excluded by `archive.exclude` never enters the archive.
+      const toCopy = new Set([...plan.add, ...plan.modify].map((file) => file.rel));
+      const scannedSettings = scanClaudePermissions(plan.source.from, {
+        allow: allowPatterns(options.secrets),
+        seenDigests: (rel) =>
+          new Set(
+            scan.secrets
+              .find((s) => s.rel === path.join(plan.source.to, rel))
+              ?.findings.map((f) => f.digest)
+              .filter((d): d is string => Boolean(d)) ?? [],
+          ),
       });
+      result.suppressed += scannedSettings.suppressed;
+      for (const group of scannedSettings.groups) {
+        const rel = path.join(plan.source.to, group.file);
+        if (!toCopy.has(rel) || isAllowed(rel)) continue;
+        result.secrets.push({
+          rel,
+          file: path.join(plan.source.from, group.file),
+          findings: group.findings,
+        });
+      }
     }
   }
 

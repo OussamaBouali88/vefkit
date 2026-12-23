@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { decodeText, hasAllowMarker, type SecretFinding } from "./secrets.js";
+import { decodeText, hasAllowMarker, matchesAllowPatterns, type SecretFinding } from "./secrets.js";
 
 /**
  * Claude Code saves "Don't ask again" approvals as command strings under
@@ -22,12 +23,16 @@ export const CLAUDE_SETTINGS_FILES: readonly string[] = [
 /** Settings are configuration, not content: bound what we parse. */
 export const MAX_CLAUDE_SETTINGS_SIZE = 1024 * 1024;
 
+/** Id used in reports, baselines, `secrets.disabledRules` and SARIF. */
+export const CLAUDE_PERMISSION_RULE_ID = "claude-permission-allow";
+export const CLAUDE_PERMISSION_DESCRIPTION = "Approved command embeds an inline Authorization credential";
+
 /**
  * An inline Authorization credential is high-signal in an approved command and
  * is not covered by the general rules. Capture only to measure the value: the
  * command itself and the credential are never printed.
  */
-const INLINE_AUTHORIZATION = /\bAuthorization\s*:\s*(Bearer|Basic)\s+([^\s"'`,;|&)]{8,})/i;
+const INLINE_AUTHORIZATION = /\bAuthorization\s*:\s*(Bearer|Basic)\s+([^\s"'\\`,;|&)]{8,})/i;
 
 /** `$GITHUB_TOKEN`, `${TOKEN}` and `<YOUR_TOKEN>` are references, not secrets. */
 const IS_REFERENCE = /^[$<]/;
@@ -38,17 +43,36 @@ export interface ClaudePermissionGroup {
   findings: SecretFinding[];
 }
 
+export interface ClaudePermissionScan {
+  groups: ClaudePermissionGroup[];
+  /** findings dropped by `secrets.allowPatterns` */
+  suppressed: number;
+}
+
+export interface ClaudePermissionOptions {
+  /** digests already reported by the ordinary scan of a given settings file */
+  seenDigests?: (file: string) => ReadonlySet<string>;
+  /** compiled `secrets.allowPatterns` */
+  allow?: readonly RegExp[];
+}
+
 /**
  * Reads each settings file and checks every `permissions.allow` string as its
- * own unit. Findings carry the key path (`permissions.allow[0]`) in `entry`
- * instead of a line number, and a preview that contains neither the command
- * nor the credential. Environment-variable and placeholder references are not
- * findings, and `vefkit-allow` inside an entry accepts a known false positive.
- * A missing, unreadable, oversized or malformed file is skipped: the ordinary
- * file scan still applies the secret rules to its text.
+ * own unit. Findings carry the key path (`permissions.allow[0]`) and the
+ * SHA-256 `digest` of the matched value (for `scan --write-baseline`) instead
+ * of a line number, and a preview that contains neither the command nor the
+ * credential. Environment-variable and placeholder references are not
+ * findings, values already reported by another rule are not repeated, and
+ * `vefkit-allow` inside an entry accepts a known false positive. A missing,
+ * unreadable, oversized or malformed file is skipped: the ordinary file scan
+ * still applies the secret rules to its text.
  */
-export function scanClaudePermissions(folder: string): ClaudePermissionGroup[] {
+export function scanClaudePermissions(
+  folder: string,
+  options: ClaudePermissionOptions = {},
+): ClaudePermissionScan {
   const groups: ClaudePermissionGroup[] = [];
+  let suppressed = 0;
   for (const rel of CLAUDE_SETTINGS_FILES) {
     const abs = path.join(folder, rel);
     const stat = statSync(abs, { throwIfNoEntry: false });
@@ -82,15 +106,23 @@ export function scanClaudePermissions(folder: string): ClaudePermissionGroup[] {
       if (!match) return;
       const [, scheme, value] = match;
       if (IS_REFERENCE.test(value!)) return;
+      const digest = createHash("sha256").update(value!).digest("hex");
+      // `bearer-token` and the other rules already report this value by line.
+      if (options.seenDigests?.(rel).has(digest)) return;
+      if (matchesAllowPatterns(value!, options.allow)) {
+        suppressed++;
+        return;
+      }
       findings.push({
-        rule: "claude-permission-allow",
+        rule: CLAUDE_PERMISSION_RULE_ID,
         description: `Approved command embeds an inline Authorization ${scheme} credential`,
         line: 0,
         preview: `Authorization ${scheme} ******** (${value!.length} chars)`,
+        digest,
         entry: `permissions.allow[${index}]`,
       });
     });
     if (findings.length) groups.push({ file: rel, findings });
   }
-  return groups;
+  return { groups, suppressed };
 }

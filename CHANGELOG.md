@@ -11,6 +11,12 @@ release notes can credit its author.
 
 ### Added
 
+- `secrets.allowPatterns` in the config: a finding whose value matches one of
+  the regular expressions is dropped. A built-in filter also drops tokens that
+  are clearly documentation samples (`AKIAIOSFODNN7EXAMPLE`, `PLACEHOLDER`,
+  `YOUR_`, eight `x` in a row). `scan` and `archive` print how many findings
+  were let through, and both JSON documents carry it as `suppressed`
+  (#70). By @mehmetalikaner in #207.
 - Three short guides in `docs/guides/`: keep Claude Code sessions after 30 days,
   find API keys in transcripts, and check `CLAUDE.md`, `AGENTS.md`, skills and
   `.mcp.json`; linked from the top of the README.
